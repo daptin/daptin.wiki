@@ -1,8 +1,8 @@
-# User management in Goms
+## User management in Goms
 
 Goms maintains its list of registered users and a list of Usergroups created by users. Each user can be associated with any number of these Usergroups.
 
-# User registration and user login
+## User registration and user login
 
 Goms handles authentication using the Standard Http Authorization Header using a JWT as Oauth2 token. The token is issued and signed by Goms itself. The client maintains this token and presents in every request.
 
