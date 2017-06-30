@@ -2,12 +2,12 @@
 
 Goms is potentially just an empty *casing* if you have not defined any entities. To use goms, you have to put down your domain design in paper and accordingly build goms.
 
-Lets go through 3 examples to see how we can implement different use cases.
+Let's go through some examples to see how we can implement different use cases.
 
 
 ### Multi-user blogging system
 
-To build a bloggin site, consider the following entities:
+To build a blogging site, consider the following entities:
 
 - Blog : We are defining blog as a collection of "Post". Blog has a title and aggregated "view count".
 - Post : Post has a title and content itself.
