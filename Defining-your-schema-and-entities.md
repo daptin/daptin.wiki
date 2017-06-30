@@ -5,7 +5,7 @@ Goms is potentially just an empty *casing* if you have not defined any entities.
 Lets go through 3 examples to see how we can implement different use cases.
 
 
-## Multi-user blogging system
+### Multi-user blogging system
 
 To build a bloggin site, consider the following entities:
 
@@ -87,8 +87,12 @@ We defined the entities themselves and also their relations. The above schema wo
 
 ```
 
+### Clotihng style management and order management 
 
-Similarly, we could come up with a design for say a "Clothing brand who maintains styles and their orders" Create extensively related entities, eg. "Clothing Style" has a "Style File", some "Orders" and "Costing", and Orders have "Vendors" associated to them. Checkout samples for these examples.
+We could come up with a design for say a "Clothing brand who maintains styles and their orders" Create extensively related entities, eg. "Clothing Style" has a "Style File", some "Orders" and "Costing", and Orders have "Vendors" associated to them. Checkout samples for these examples.
+
+Skipping JSON for brevity.
+
 
 ```Goms is built to treat your entities as the base of its working.```
 
