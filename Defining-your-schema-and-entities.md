@@ -87,7 +87,7 @@ We defined the entities themselves and also their relations. The above schema wo
 
 ```
 
-### Clotihng style management and order management 
+### Clothing style management and order management 
 
 We could come up with a design for say a "Clothing brand who maintains styles and their orders" Create extensively related entities, eg. "Clothing Style" has a "Style File", some "Orders" and "Costing", and Orders have "Vendors" associated to them. Checkout samples for these examples.
 
