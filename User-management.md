@@ -13,4 +13,6 @@ This header can be absent or have an empty or invalid token, in which case the r
 Guests also have some permissions, like performing some actions (Eg. "Sign up" was an action on User entity). You can set permissions for guests at all Type and Instance level.
 
 
-You can create a public site or a private site, or mixed. We were using [auth0.com](auth0) earlier but felt it as an extra step during setup. Authentication/Authorization is a first class component.
+You can create a public site or a private site, or mixed. We were using [auth0.com](auth0) earlier but felt it as an extra step during setup, can get that implementation if required (raise the issue). 
+
+Authentication/Authorization is a first class component in goms.
