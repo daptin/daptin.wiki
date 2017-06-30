@@ -30,9 +30,9 @@ Currently, the following structure is configurable for the rest call
 
 In the samples you can find an example implementation of the above, which syncs data to Google sheet.
 
-Four of the entities defined (using our JSON above) are synced to this Google sheet [3]
+Four of the entities defined (using our JSON above) are synced to a Google sheet
 
-- Blog (not posts in Blog)
+- Blog
 - Style
 - Order
 - Vendor
