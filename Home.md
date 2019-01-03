@@ -1,1 +1,1 @@
-Welcome to the goms wiki!
+Welcome to the wiki!
