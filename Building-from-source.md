@@ -1,7 +1,7 @@
 
-# Building Daptin Dashbard
+# Daptin Dashboard
 
-The dashboard is written on top of (Quasar framework)[quasar.dev/] which is written on Vue. Source code is located in `./daptinweb` folder.
+The dashboard is written on top of (Quasar framework)[https://quasar.dev/] which is written on Vue. Source code is located in `./daptinweb` folder.
 
 ### Build
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-# Building Daptin Server
+# Daptin Server
 
 Server is written in golang (1.13, 1.14 supported)
 
