@@ -8,7 +8,7 @@ Tracking the status of things is one of the most common operation in most busine
 ## Defining a state machine
 
 Define a state machine in YAML or JSON as follows:
-
+```
 !!! example"State machine description YAML"
     ```yaml
     StateMachineDescriptions:
@@ -50,7 +50,7 @@ Define a state machine in YAML or JSON as follows:
         - ongoing
         - started
         Dst: completed
-    ```
+```
 
 Using state machine descriptions with daptin expose couple of super useful apis to manage state based data.
 
