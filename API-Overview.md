@@ -41,6 +41,8 @@ curl http://localhost:6336/api/todo \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+JWTs include an `auth_version` claim that is checked on every authenticated request. Password changes and password reset verification invalidate older JWTs for that user. On `401 Unauthorized`, clients should clear the stored token and sign in again.
+
 ## Endpoints
 
 | Method | Endpoint | Description |
@@ -121,7 +123,7 @@ curl http://localhost:6336/api/todo \
 | 201 | Created |
 | 204 | No Content (delete) |
 | 400 | Bad Request |
-| 401 | Unauthorized |
+| 401 | Unauthorized: missing, expired, malformed, or stale JWT |
 | 403 | Forbidden |
 | 404 | Not Found |
 | 422 | Validation Error |

@@ -100,6 +100,8 @@ When the user initiates Sign in action, the following things happen:
 
 The main outcome of the Sign In action is the jwt token, which is to be used in the ```Authorization``` header of following calls.
 
+The token includes the current `auth_version` for the user account. When the user's password is changed or reset, Daptin increments this server-owned version and all older JWTs for that user stop working. Clients should treat a `401 Unauthorized` response as a signal to remove the stored token and ask the user to sign in again.
+
 
 #### Sign in CURL example
 
@@ -348,12 +350,15 @@ The authentication token is a JWT token issued by daptin on sign in action. User
 
 Daptin uses OAuth 2 based authentication strategy. HTTP calls are checked for ```Authorization``` header, and if present, validated as a JWT token. The JWT token should have been issued by daptin earlier and should not have expired. To see how to generate JWT token, checkout the [sing-in action](/actions/signin).
 
-The JWT token contains the issuer information (daptin) plus basic user profile (email). The JWT token has a one hour (configurable) expiry from the time of issue.
+The JWT token contains the issuer information (daptin), the user identity, and an `auth_version` claim. The token has a configurable expiry from the time of issue.
+
+The `auth_version` claim is compared with the current server-owned `user_account.auth_version` value on every JWT-authenticated request. Password changes and password reset verification increment this value, which invalidates every previously issued JWT for that user. Non-password profile updates do not increment `auth_version`.
+
+Tokens issued before this claim existed, tokens with a missing claim, and tokens with a stale claim are rejected.
 
 If the token is absent or invalid, the user is considered as a guest. Guests also have certain permissions. Checkout the [Authorization docs](/auth/authorization) for details.
 
 #### Client side
 
-On the client side, for dashboard, the token is stored in local storage. The local storage is cleared on logout or if the server responds with a 401 Unauthorized status.
-
+On the client side, for dashboard, the token is stored in local storage. The local storage is cleared on logout or if the server responds with a 401 Unauthorized status. A 401 can mean the token expired, was malformed, or became stale after a password change; clients should discard the token and send the user through sign in again.
 

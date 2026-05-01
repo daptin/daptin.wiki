@@ -142,7 +142,7 @@ Response
 }]
 ```
 
-The token is to be used in the Authorization header of for all HTTP calls to identify the user.
+The token is to be used in the Authorization header of for all HTTP calls to identify the user. JWTs include the user's current `auth_version`; password changes and password reset verification invalidate older JWTs. If the server returns `401 Unauthorized`, clear the stored token and sign in again.
 
 ## Become Administrator
 
@@ -154,5 +154,4 @@ Clicking this will make the following changes:
 
 - Disallow the sign-up API for guests
 - Makes you the owner of all the data
-
 

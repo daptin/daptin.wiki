@@ -208,6 +208,8 @@ curl 'http://localhost:6336/action/world/upload_csv_to_system_schema' \
     - email
     - password
 
+    The token is bound to the user's current `auth_version`. Password changes and password reset verification increment `auth_version`, so older JWTs are rejected with `401 Unauthorized` and the client should sign in again.
+
 ### Oauth login
 
 !!! example""
@@ -263,10 +265,10 @@ These methods can be used in actions
 | __csv_data_export            | table id                                                     | export data from a table as csv, should never be accessible to public                                  |   |   |
 | __data_export                | table id                                                     | export data from a table as json, should never be accessible to public                                 |   |   |
 | acme.tls.generate            | site id                                                      | generate a certificate for a site from LetsEncrypt                                                     |   |   |
-| jwt.token                    | email and password of the user account                       | generates a JWT token valid for 4 days (configurable)                                                  |   |   |
+| jwt.token                    | email and password of the user account                       | generates a JWT token valid until expiry unless the user's auth_version changes after a password change/reset |   |   |
 | oauth.token                  | oauth token id                                               | returns the access token for the stored oauth token                                                    |   |   |
 | password.reset.begin         | email id                                                     | start password reset process by sending a password reset email to user from the configured mail server |   |   |
-| password.reset.verify        | email id, token, new password                                | verify password reset and let the user set a new password if token is valid                            |   |   |
+| password.reset.verify        | email id, token, new password                                | verify password reset, set a new password, and invalidate previously issued JWTs for that user         |   |   |
 | generate.random.data         | table id                                                     | generate N rows fit for table, random data generated for each field                                    |   |   |
 | self.tls.generate            | site id                                                      | create a self-generated SSL certificate for HTTPS enabled sites                                        |   |   |
 | cloud_store.files.import     | table id, cloudstore id, path                                | import files from a cloud store to a table                                                             |   |   |
@@ -279,7 +281,7 @@ These methods can be used in actions
 | oauth.login.response         | authenticator, state, user id                                | handle the response code from 3rd party login                                                          |   |   |
 | oauth.profile.exchange       | authenticator, profileUrl, token                             | exchange the token from 3rd party oauth service for the user profile                                   |   |   |
 | otp.generate                 | email/mobile                                                 | generate a TOTP for the account (can be sent via SMS/EMAIL)                                            |   |   |
-| otp.login.verify             | email/mobile and otp code                                    | verify a TOTP code presented by the user, generate a JWT token if valid                                |   |   |
+| otp.login.verify             | email/mobile and otp code                                    | verify a TOTP code presented by the user, generate an auth_version-bound JWT token if valid            |   |   |
 | world.column.rename          | table id, column name, new column name                       | try to rename a table column                                                                           |   |   |
 | __restart                    | no input                                                     | reload all configurations and settings (after changes in config/site/cloudstore etc)                   |   |   |
 | site.file.get                | site id, file path                                           | get file contents at the certain path                                                                  |   |   |

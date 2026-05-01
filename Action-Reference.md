@@ -87,7 +87,7 @@ curl -X POST http://localhost:6336/action/user_account/reset-password \
 
 ### reset-password-verify
 
-Complete password reset with verification code.
+Complete password reset with verification code. Successful verification sets the new password and invalidates previously issued JWTs for that user.
 
 | Property | Value |
 |----------|-------|
@@ -894,7 +894,7 @@ These are the internal action executors:
 | `cloud_store.files.import` | Import files from cloud store |
 | `oauth.client.redirect` | Start OAuth redirect flow |
 | `response.create` | Create action response |
-| `password.reset.verify` | Verify password reset code |
+| `password.reset.verify` | Verify password reset code and invalidate older JWTs |
 | `cloudstore.folder.create` | Create folder in cloud store |
 | `column.storage.sync` | Sync column with storage |
 | `command.execute` | Execute system command |
@@ -958,4 +958,4 @@ Actions can return various response types:
 | `client.notify` | Display notification to user |
 | `client.redirect` | Redirect browser |
 | `client.file.download` | Trigger file download |
-| `jwt.token` | Return JWT authentication token |
+| `jwt.token` | Return auth_version-bound JWT authentication token |
