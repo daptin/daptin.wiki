@@ -343,7 +343,7 @@ curl 'http://localhost:6336/api/todo?page[number]=1&page[size]=10' \
 | Problem | Solution |
 |---------|----------|
 | **403 on signup** | Admin exists. Contact admin or reset database. |
-| **401 Unauthorized** | Token expired, is invalid, or was invalidated by a password change/reset. Clear it and sign in again. |
+| **401 Unauthorized** | Token expired. Sign in again. |
 | **API returns HTML** | Add header: `Accept: application/vnd.api+json` |
 | **"become_an_administrator" fails** | Admin already exists. Only first user can claim. |
 

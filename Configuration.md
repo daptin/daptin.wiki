@@ -37,7 +37,6 @@ curl http://localhost:6336/_config/backend/graphql.enable \
 | `imap.listen_interface` | string | 0.0.0.0:993 | IMAP bind address |
 | `jwt.secret` | string | auto | JWT signing secret |
 | `jwt.token.issuer` | string | daptin | JWT issuer name |
-| `jwt.token.life.hours` | int | 72 | Maximum JWT lifetime; password changes/reset can invalidate tokens earlier through `auth_version` |
 | `language.default` | string | en | Default language |
 | `hostname` | string | auto | Server hostname |
 | `encryption.secret` | string | - | Data encryption key |

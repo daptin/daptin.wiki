@@ -87,7 +87,7 @@ curl -X POST http://localhost:6336/action/user_account/reset-password \
 
 ### reset-password-verify
 
-Complete password reset with verification code. Successful verification sets the new password and invalidates previously issued JWTs for that user.
+Complete password reset with verification code.
 
 | Property | Value |
 |----------|-------|
@@ -174,8 +174,8 @@ Start OAuth authentication flow by generating authorization URL.
 | Property | Value |
 |----------|-------|
 | Entity | `oauth_connect` |
-| Instance Required | Yes |
-| Endpoint | `/action/oauth_connect/{ref_id}/oauth_login_begin` |
+| Instance Required | Yes; pass `oauth_connect_id` in action `attributes` |
+| Endpoint | `/action/oauth_connect/oauth_login_begin` |
 
 **Action Performer:** `oauth.client.redirect`
 
@@ -184,7 +184,7 @@ Start OAuth authentication flow by generating authorization URL.
 curl -X POST http://localhost:6336/action/oauth_connect/oauth_login_begin \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"oauth_connect_id": "019bf936-3dc0-7105-9cf9-468d766cae66"}'
+  -d '{"attributes":{"oauth_connect_id":"019bf936-3dc0-7105-9cf9-468d766cae66"}}'
 ```
 
 **Response:**
@@ -849,9 +849,16 @@ Install an API integration.
 | Property | Value |
 |----------|-------|
 | Entity | `integration` |
-| Instance Required | Yes |
+| Instance Required | Yes; pass `integration_id` in action `attributes` |
 
 **Action Performer:** `integration.install`
+
+```bash
+curl -X POST "http://localhost:6336/action/integration/install_integration" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"attributes":{"integration_id":"INTEGRATION_REFERENCE_ID"}}'
+```
 
 ### get_action_schema
 
@@ -894,7 +901,7 @@ These are the internal action executors:
 | `cloud_store.files.import` | Import files from cloud store |
 | `oauth.client.redirect` | Start OAuth redirect flow |
 | `response.create` | Create action response |
-| `password.reset.verify` | Verify password reset code and invalidate older JWTs |
+| `password.reset.verify` | Verify password reset code |
 | `cloudstore.folder.create` | Create folder in cloud store |
 | `column.storage.sync` | Sync column with storage |
 | `command.execute` | Execute system command |
@@ -958,4 +965,4 @@ Actions can return various response types:
 | `client.notify` | Display notification to user |
 | `client.redirect` | Redirect browser |
 | `client.file.download` | Trigger file download |
-| `jwt.token` | Return auth_version-bound JWT authentication token |
+| `jwt.token` | Return JWT authentication token |

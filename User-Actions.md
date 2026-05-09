@@ -61,7 +61,7 @@ curl -X POST http://localhost:6336/action/user_account/signin \
 ]
 ```
 
-Token validity: **3 days** by default. Tokens are also bound to the account `auth_version`; password changes and password reset verification invalidate older JWTs immediately. Clients should clear stored tokens and sign in again after `401 Unauthorized`.
+Token validity: **3 days**
 
 ## generate_password_reset_flow
 
@@ -161,7 +161,7 @@ curl -X POST http://localhost:6336/action/user_account/switch_session_user \
   }'
 ```
 
-Returns new JWT token for the target user. The token includes the target user's current `auth_version`.
+Returns new JWT token for the target user.
 
 ## generate_jwt_token
 
@@ -176,7 +176,7 @@ curl -X POST http://localhost:6336/action/user_account/generate_jwt_token \
   }'
 ```
 
-Useful for extending session or generating API tokens. The generated token includes the current `auth_version` and is rejected after a later password change/reset for that user.
+Useful for extending session or generating API tokens.
 
 ## JWT Token Structure
 
@@ -189,7 +189,6 @@ Useful for extending session or generating API tokens. The generated token inclu
   "jti": "unique-token-id",
   "name": "John Doe",
   "nbf": 1729061922,
-  "auth_version": 1,
   "sub": "user-reference-id"
 }
 ```
@@ -203,7 +202,6 @@ Useful for extending session or generating API tokens. The generated token inclu
 | jti | Unique token ID |
 | name | User display name |
 | nbf | Not valid before |
-| auth_version | Server-owned auth lifecycle version |
 | sub | User reference ID |
 
 ## Configure JWT

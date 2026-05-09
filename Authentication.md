@@ -93,7 +93,6 @@ curl http://localhost:6336/api/todo \
   "jti": "unique-token-id",
   "name": "User Name",
   "nbf": 1729061922,
-  "auth_version": 1,
   "sub": "user-reference-id"
 }
 ```
@@ -107,18 +106,9 @@ curl http://localhost:6336/api/todo \
 | `jti` | Unique token identifier |
 | `name` | User display name |
 | `nbf` | Not valid before time |
-| `auth_version` | Server-owned user auth lifecycle version |
 | `sub` | User reference_id (UUID) |
 
 **Default lifetime**: 3 days (72 hours)
-
-### Token Lifecycle
-
-JWTs are bound to the current `user_account.auth_version` value for the account. Daptin validates this claim on every JWT-authenticated request.
-
-Password changes and password reset verification increment `auth_version`, which invalidates every older JWT for that user immediately. Non-password profile updates do not increment it.
-
-Clients should treat `401 Unauthorized` as the only required lifecycle signal: clear the stored token or cookie and send the user through sign in again. Tokens issued before `auth_version` existed, or tokens missing the claim, are rejected.
 
 ### Configure JWT Settings
 
@@ -397,7 +387,6 @@ curl -X POST http://localhost:6336/action/user_account/reset-password-verify \
 4. **Enable 2FA** for admin accounts
 5. **Use short token lifetimes** for sensitive applications
 6. **Validate tokens** on every request
-7. **Handle 401 by clearing local tokens** and requiring sign in again
 7. **Keep OAuth client_secret secure** - stored encrypted but protect your database
 8. **Use `allow_login: false`** for OAuth connections that should only be used for API access
 
