@@ -79,7 +79,6 @@
 - [[API-Reference]]
 - [[Action-Reference]]
 - [[Column-Type-Reference]]
-- [[JavaScript-SDK]]
 
 ## Contributing
 - [[Documentation-Guide]]
