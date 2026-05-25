@@ -257,8 +257,13 @@ curl -X PATCH "http://localhost:6336/api/product/PROD_ID" \
     }
   }'
 
-# To remove a relationship, you need to update with the remaining relationships
-# or use the inverse relationship from the other entity
+# Remove one related category through the JSON:API relationship linkage route
+curl -X DELETE "http://localhost:6336/api/product/PROD_ID/relationships/category_id" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/vnd.api+json" \
+  -d '{
+    "data": [{"type": "category", "id": "CATEGORY_UUID"}]
+  }'
 ```
 
 ---
@@ -405,6 +410,54 @@ curl -X PATCH http://localhost:6336/api/order/ORDER_UUID \
     }
   }'
 ```
+
+### JavaScript SDK Helper
+
+`daptin-client` 0.7.9 and newer expose `relationshipManager` for these same verified route shapes:
+
+```js
+const {DaptinClient} = require('daptin-client');
+
+const daptinClient = new DaptinClient('http://localhost:6336', false, {
+  getToken: () => token
+}, {});
+
+// Fetch related records with GET /api/{entity}/{reference_id}/{relation_key}
+const groups = await daptinClient.relationshipManager.fetch(
+  'user_account',
+  userId,
+  'usergroup_id',
+  {'page[size]': 10}
+);
+
+// Set a single relation with PATCH /api/{entity}/{reference_id}
+await daptinClient.relationshipManager.set(
+  'cloud_store',
+  storeId,
+  'credential_id',
+  {type: 'credential', id: credentialId}
+);
+
+// Replace a multi-value relation.
+await daptinClient.relationshipManager.setMany(
+  'user_account',
+  userId,
+  'usergroup_id',
+  [{type: 'usergroup', id: groupId}]
+);
+
+// Remove one target from a multi-value relation.
+await daptinClient.relationshipManager.remove(
+  'user_account',
+  userId,
+  'usergroup_id',
+  {type: 'usergroup', id: groupId}
+);
+
+const targetId = groups.data[0].attributes.relation_reference_id;
+```
+
+Pass relation/FK keys such as `credential_id`, `usergroup_id`, `cloud_store_id`, or `mail_server_id`. Do not pass generated join-table names.
 
 ---
 
