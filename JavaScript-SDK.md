@@ -88,6 +88,49 @@ for (const item of response) {
 
 See [[Relationships]] for `relationshipManager` examples and the verified Daptin relationship route shapes.
 
+## Access Manager
+
+`accessManager` handles Daptin object/usergroup access and permission-bit
+workflows. Applications pass entity names and reference ids; the SDK owns
+generated join-table names.
+
+```ts
+import {
+  DaptinPermissionFlags,
+  hasPermission
+} from 'daptin-client';
+
+await daptinClient.accessManager.addObjectUsergroup(
+  'template',
+  templateId,
+  groupId
+);
+
+const access = await daptinClient.accessManager.listObjectUsergroups(
+  'template',
+  templateId,
+  {'page[size]': 10}
+);
+
+const row = access.data[0];
+// row.relationReferenceId is the join row id.
+// row.groupReferenceId is the target usergroup id.
+
+await daptinClient.accessManager.updateObjectUsergroupPermission(
+  'template',
+  templateId,
+  groupId,
+  DaptinPermissionFlags.GroupRead
+);
+
+const canRead = hasPermission(row.permission, DaptinPermissionFlags.GroupRead);
+```
+
+Related usergroup responses carry two ids. `relationReferenceId` identifies the
+object/usergroup relation row and is used for permission updates.
+`groupReferenceId` identifies the target `usergroup`. The SDK exposes both so
+dashboard/app code does not infer this from raw JSON:API attributes.
+
 ## Asset URLs
 
 Asset columns are the fronting API for files stored behind a `cloud_store`.
