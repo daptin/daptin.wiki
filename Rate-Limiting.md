@@ -2,7 +2,7 @@
 
 Daptin has two independent request-limiting mechanisms:
 
-1. A global, in-process token-bucket limiter keyed by client IP and URL path.
+1. A global, cluster-aware fixed-window limiter keyed by client IP and route.
 2. An opt-in API metering limiter keyed by authenticated user and API plan.
 
 Both can return HTTP `429`, but their scope, configuration, counters, and responses are different.
@@ -11,14 +11,14 @@ Both can return HTTP `429`, but their scope, configuration, counters, and respon
 
 | Property | Global request limiter | API metering limiter |
 |---|---|---|
-| Enabled | Always on for the main router | Only for metering-enabled CRUD entities, actions, and enabled LLM metering |
-| Identity | Client IP plus request path | Authenticated user plus API plan |
-| Algorithm | Token bucket | Fixed UTC calendar-minute counter |
-| Default | 500 requests/second with burst 500 | Unlimited (`api_plan.rate_limit_per_minute=-1`) |
-| Storage | In-process memory | Olric distributed cache |
-| Cluster-wide | No | Yes, when Olric is shared correctly |
-| Rejection | Empty HTTP 429 | JSON:API-style HTTP 429 with `rate_limit_exceeded` |
-| Limit headers | None | None |
+| Enabled | Always on for the main router and subsites | Only for metering-enabled CRUD entities, actions, and enabled LLM metering |
+| Identity | Client IP plus path; subsite limits also include host | Authenticated user plus API plan |
+| Algorithm | Fixed UTC one-second counter | Fixed UTC calendar-minute counter |
+| Default | 500 requests per UTC second | Unlimited (`api_plan.rate_limit_per_minute=-1`) |
+| Storage | Olric, with process-local fallback | Olric distributed cache |
+| Cluster-wide | Yes, while Olric is available | Yes, when Olric is shared correctly |
+| Rejection | JSON HTTP 429 | JSON:API-style HTTP 429 with `rate_limit_exceeded` |
+| Limit headers | `X-RateLimit-*` and `Retry-After` on 429 | None |
 
 The two checks are cumulative. A request must pass the global limiter before it can reach authentication, routing, or metering.
 
@@ -55,50 +55,53 @@ The HTTP method, authenticated user, and user role are not part of the key. Cons
 
 `ClientIP()` determines the address. Its behavior depends on Gin's trusted-proxy configuration, so deployments behind a reverse proxy must ensure the application sees the intended client IP.
 
-### Rate and Burst
+### Window and Default
 
-For paths without a usable custom entry, the limiter is configured as:
+For routes without a custom entry, the limit is:
 
 ```text
-rate:  500 requests/second
-burst: 500 requests
+500 requests per UTC one-second window
 ```
 
-This is a token bucket, not a limit of 500 requests per minute. A new or fully replenished bucket can admit a burst of 500 requests, after which tokens replenish at approximately 500 per second.
+This is a fixed window, not a token bucket or a rolling interval. The counter key includes the UTC Unix second. A request in the next second uses a new counter.
 
-Each bucket is retained for one minute from creation. Expiration removes the in-memory limiter; the next request creates a new full bucket. This duration is bucket lifetime, not the rate-limit window.
+The counter is initialized and incremented atomically in the `http-rate-limit` Olric DMap and expires after two seconds. All Daptin members connected to the same Olric cluster therefore consume the same allowance for a client and route.
 
-The global counters are local to one Daptin process. Requests distributed over multiple Daptin nodes do not share this limiter's state.
+If Olric is unavailable or a counter operation fails, Daptin logs the failure and uses a process-local fixed-window counter. This keeps limiting active, but allowances can temporarily diverge between cluster members during an Olric failure.
 
-### Rejection Response
+### Configuration
 
-When the global bucket has no token, Daptin aborts the request with:
-
-```http
-HTTP/1.1 429 Too Many Requests
-Content-Length: 0
-```
-
-The response has no application error document and no `Retry-After` or `X-RateLimit-*` headers.
-
-### Current Configuration Limitation
-
-Daptin stores a backend configuration value named `limit.rate`, but the current server cannot successfully load custom path limits from it:
-
-- the JSON decode is invoked with a non-pointer value; and
-- the Go configuration fields are unexported.
-
-At startup, Daptin therefore falls back to the empty default configuration and writes:
+The complete configuration is one JSON value stored as `backend/limit.rate`:
 
 ```json
-{"version":"default"}
+{
+  "version": "1",
+  "limits": {
+    "/api/orders": 100,
+    "/action/user_account/signin": 10,
+    "docs.example.com/assets/app.js": 250
+  }
+}
 ```
 
-to `backend/limit.rate`. All paths then use the 500 requests/second, burst-500 fallback.
+Values are requests per UTC one-second window and must be integers from `1` through `1000000`.
 
-Do not rely on `POST /_config/backend/limit.rate` to customize this limiter in the current release. Configuration changes would require a restart even after the loader is fixed because the middleware is constructed only during startup.
+Main API routes use keys beginning with `/`. Subsite routes use `host/path`; include the port when clients send a non-default port in the HTTP `Host` header. Matching is exact and case-sensitive. Query strings are not permitted in configuration keys because they are removed before matching. There are no wildcard, route-template, HTTP-method, CIDR, user, or role selectors.
 
-There are no supported settings named:
+Update the setting as an administrator:
+
+```bash
+curl -X PUT http://localhost:6336/_config/backend/limit.rate \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"version":"1","limits":{"/api/orders":100,"/action/user_account/signin":10}}'
+```
+
+Restart Daptin after updating the value. The middleware reads the configuration during startup; changing `_config` does not hot-reload an existing middleware.
+
+At startup Daptin validates the JSON version, route keys, and rate bounds. If the setting is absent, Daptin stores the default `{"version":"1","limits":{}}`. If an existing value is malformed or invalid, Daptin logs the error, preserves the stored value, and runs with the default limit for that process. The legacy version string `"default"` is accepted for compatibility.
+
+The following previously documented settings and table fields are not implemented:
 
 ```text
 rate_limit.api.read
@@ -106,9 +109,26 @@ rate_limit.api.write
 rate_limit.ip.enabled
 rate_limit.admin_exempt
 rate_limit.whitelist
+rate_limit_read
+rate_limit_write
 ```
 
-There are also no supported per-table fields named `rate_limit_read` or `rate_limit_write`.
+### Rejection Response
+
+When the global counter exceeds the route limit, Daptin returns:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/json; charset=utf-8
+Retry-After: 1
+X-RateLimit-Limit: 100
+X-RateLimit-Remaining: 0
+X-RateLimit-Reset: 1785432013
+
+{"errors":[{"status":"429","title":"Rate limit exceeded","detail":"Too many requests. Please retry after the current one-second window."}]}
+```
+
+`X-RateLimit-Reset` is the Unix timestamp of the next UTC second. Successful responses also contain the three `X-RateLimit-*` headers. `X-RateLimit-Remaining` is calculated after consuming the current request.
 
 ## API Metering Rate Limiter
 
@@ -298,7 +318,7 @@ Successful metered requests create `api_usage` rows and update `api_quota`. Rate
 
 ## Client Handling
 
-Because neither limiter supplies `Retry-After` or a reset timestamp, a client cannot determine the exact safe retry time from response headers. Use bounded exponential backoff with jitter, or—when the client is known to be governed by a metering plan—wait until the next UTC minute boundary.
+For a 429 from the global limiter, honor `Retry-After` or wait until `X-RateLimit-Reset`. API metering 429 responses do not supply those headers; wait until the next UTC minute boundary when the applicable plan is known, or use bounded exponential backoff with jitter.
 
 Do not retry writes automatically unless the operation is idempotent or uses an idempotency mechanism. A 429 from metering occurs before endpoint work; a 429 from the global middleware also occurs before routing, but intermediaries and client retries can still make write behavior difficult to reason about.
 
@@ -333,7 +353,16 @@ async function apiCall(url, options, retries = 3) {
 
 ## Monitoring and Troubleshooting
 
-There is no endpoint or response header that reports the current global bucket state or remaining metering count.
+Every response passing through the global limiter reports its configured limit, estimated remaining requests in the current fixed window, and reset timestamp. There is no separate endpoint for inspecting counters, and API metering does not report its remaining per-minute count.
+
+For the global limiter:
+
+- inspect `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`;
+- confirm the configured key exactly matches `/path` for the main API or `host/path` for a subsite;
+- omit query strings from configuration keys;
+- restart Daptin after changing `backend/limit.rate`;
+- inspect startup logs for configuration validation errors; and
+- inspect logs for Olric errors that activate the process-local fallback.
 
 For API metering:
 
@@ -348,12 +377,15 @@ Remember that `api_quota.request_count` is a period usage counter, not the curre
 
 ## Verified Behavior
 
-The behavior documented here was checked against the current implementation and a clean SQLite-backed Daptin instance with a local Olric node. The end-to-end verification covered:
+The behavior documented here is covered by focused HTTP and Olric-backed tests plus the existing SQLite-backed API metering verification. Verification covers:
 
-- global response headers;
+- custom JSON parsing and validation;
+- custom path enforcement and 429 JSON responses;
+- global response and retry headers;
 - query-string normalization;
-- burst exhaustion and empty global 429 responses;
-- the persisted `backend/limit.rate` fallback value;
+- exact host-plus-path matching for subsites;
+- two independent routers sharing one allowance through the same Olric DMap;
+- process-local enforcement when Olric is unavailable;
 - plan and membership creation using `api_plan_id`;
 - entity metering loaded after restart;
 - two admitted requests followed by metering 429 responses;
