@@ -201,8 +201,6 @@ curl -X POST http://localhost:6336/_config/backend/limit.rate \
 
 ## CORS
 
-All endpoints support CORS:
-- `Access-Control-Allow-Origin: *`
-- `Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS`
-- `Access-Control-Allow-Headers: Authorization, Content-Type`
-- `Access-Control-Allow-Credentials: true`
+Daptin denies cross-origin browser access by default. Administrators can enable an exact origin, method, and header allowlist with the versioned `cors.config` backend setting. Wildcard and `null` origins are not accepted.
+
+See [[CORS]] for configuration, preflight behavior, credentials, validation, and cluster rollout.

@@ -27,7 +27,8 @@ curl http://localhost:6336/_config/backend/graphql.enable \
 |-----|------|---------|-------------|
 | `graphql.enable` | bool | false | Enable GraphQL endpoint |
 | `gzip.enable` | bool | true | Enable GZIP compression |
-| `limit.rate` | int | 500 | Rate limit (requests/second) |
+| `limit.rate` | JSON | `{"version":"1","limits":{}}` | Per-route request limits |
+| `cors.config` | JSON | disabled policy | Exact cross-origin browser policy; see [[CORS]] |
 | `yjs.enabled` | bool | true | Enable YJS collaborative editing |
 | `yjs.storage.path` | string | ./yjs | YJS document storage path |
 | `caldav.enable` | bool | false | Enable CalDAV server |

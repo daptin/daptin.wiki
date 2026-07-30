@@ -5,6 +5,7 @@
 - [[Common-Errors]] 🔧 NEW
 - [[Getting-Started-Guide]]
 - [[Configuration]]
+- [[CORS]]
 - [[Database-Setup]]
 
 ## Walkthroughs
