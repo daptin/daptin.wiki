@@ -362,6 +362,12 @@ Check which flow your application invokes before debugging delivery. The
 built-in `reset-password` action uses `mail.send`; the legacy/internal
 `password.reset.begin` performer uses local mailbox storage via `TaskSaveMail`.
 
+The schema-managed built-ins are starter/reference workflows with an explicit
+`no-reply@localhost` sender. `mail.default_server_hostname` does not replace
+that sender. Production deployments should define application-owned request
+and verification actions and keep the sender/mail host out of guest input. See
+[[Password-Reset-Actions]].
+
 ---
 
 ## SMTP Server Setup

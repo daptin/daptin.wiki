@@ -370,6 +370,13 @@ ws.send(JSON.stringify({
 
 ## Password Reset
 
+The endpoints below are built-in starter/reference actions. They explicitly use
+`no-reply@localhost` for mail and demonstrate how to compose recovery from the
+normal Daptin action framework. Production applications should deploy an
+application-owned request/verification pair with a server-controlled sender,
+mail host, templates, permissions, and password policy. See
+[[Password-Reset-Actions]] before enabling account recovery publicly.
+
 ### Request Reset
 
 ```bash
@@ -380,7 +387,7 @@ curl -X POST http://localhost:6336/action/user_account/reset-password \
 ```
 
 **Requirements**:
-- Mail server must be configured to send the reset email
+- For production mail, replace the starter with application-owned actions
 - The action requires appropriate permissions (may need authentication depending on table permissions)
 
 ### Complete Reset
@@ -396,7 +403,10 @@ curl -X POST http://localhost:6336/action/user_account/reset-password-verify \
   }'
 ```
 
-**Note**: The OTP is sent via email and must be verified. After successful verification, the user receives a new JWT token and is logged in.
+**Note**: The OTP must be verified before the password update. Password changes
+invalidate older JWTs. Do not assume a reset response is a durable signed-in
+session; clear stale credentials and perform the application's normal sign-in
+flow.
 
 ---
 

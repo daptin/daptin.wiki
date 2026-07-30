@@ -195,6 +195,12 @@ The built-in `reset-password` action uses `otp.generate` and `mail.send` with
 stores the reset email in the user's local Daptin mailbox via `TaskSaveMail`.
 Check which flow your app invokes before debugging delivery.
 
+The schema-managed built-in request and verification actions are starter
+examples with an explicit `no-reply@localhost` sender. For production, create
+application-owned actions with server-controlled `from` and
+`mail_server_hostname` attributes. `mail.default_server_hostname` does not
+replace an explicit sender. See [[Password-Reset-Actions]].
+
 ### Custom Actions
 
 To send emails externally, create a custom action with `mail.send` in its OutFields:

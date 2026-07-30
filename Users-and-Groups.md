@@ -304,6 +304,11 @@ curl -X POST http://localhost:6336/api/user_account_user_account_id_has_usergrou
 1. SMTP configured (for sending verification email)
 2. Admin must initiate the reset (guest access is blocked by default permissions)
 
+The built-in endpoints shown here are starter/reference actions with an
+explicit `no-reply@localhost` sender. Production applications should create an
+application-owned request and verification pair rather than provisioning a
+localhost mailbox/certificate. See [[Password-Reset-Actions]].
+
 ### Admin-Initiated Reset
 
 ```bash
@@ -328,13 +333,14 @@ curl -X POST http://localhost:6336/action/user_account/reset-password-verify \
   -d '{
     "attributes": {
       "email": "user@example.com",
-      "otp": "123456",
-      "password": "newpassword123"
+      "otp": "123456"
     }
   }'
 ```
 
-**Note**: See [[SMTP-Server|SMTP Server]] for email configuration.
+**Note**: The starter verification action generates the replacement password;
+it does not accept the `password` attribute. See [[SMTP-Server|SMTP Server]]
+for mail infrastructure and [[Password-Reset-Actions]] for production policy.
 
 ---
 

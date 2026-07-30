@@ -70,6 +70,12 @@ Request a password reset OTP. The built-in `reset-password` action uses
 attempts outbox delivery before the action returns and leaves failed rows
 available for `process_outbox` retry.
 
+This built-in is a starter/reference action and explicitly sends from
+`no-reply@localhost`. For production, create an application-owned request and
+verification action with a reviewed server-controlled sender and mail host. Do
+not expose either value as guest input. See [[Password-Reset-Actions]] for the
+complete pair, security rules, configuration behavior, and tests.
+
 ```bash
 curl -X POST http://localhost:6336/action/user_account/reset-password \
   -H "Content-Type: application/json" \
@@ -82,6 +88,17 @@ curl -X POST http://localhost:6336/action/user_account/reset-password \
 
 For production DNS, DKIM, outbox retry behavior, and cloud-backed
 `outbox.mail`, see [[Production-Mail-Delivery]].
+
+## reset-password-verify
+
+The built-in verification starter accepts `email` and `otp`, verifies the OTP,
+generates a replacement password, patches the account, and emails the generated
+password from `no-reply@localhost`. It is an example of composing ordinary
+Daptin outcomes, not a production mail-identity abstraction.
+
+Production applications should invoke their own schema-managed verification
+action. Changing `mail.default_server_hostname` does not replace the starter's
+explicit sender. See [[Password-Reset-Actions]].
 
 ## generate_password_reset_flow
 
