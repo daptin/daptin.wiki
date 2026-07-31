@@ -63,10 +63,7 @@ curl -X POST http://localhost:6336/action/user_account/signin \
 
 ### reset-password
 
-Initiate the starter password reset flow. This schema-managed action is a basic
-action-framework example and explicitly uses `no-reply@localhost`; production
-applications should define an application-owned pair with a reviewed sender.
-See [[Password-Reset-Actions]].
+Initiate password reset flow.
 
 | Property | Value |
 |----------|-------|
@@ -90,11 +87,7 @@ curl -X POST http://localhost:6336/action/user_account/reset-password \
 
 ### reset-password-verify
 
-Complete the starter password reset with a verification code. The action
-verifies the OTP, generates and applies a replacement password, and emails it
-from `no-reply@localhost`. Use a custom schema-managed action for production
-sender, template, password, and policy requirements. See
-[[Password-Reset-Actions]].
+Complete password reset with verification code.
 
 | Property | Value |
 |----------|-------|

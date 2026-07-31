@@ -5,7 +5,6 @@
 - [[Common-Errors]] 🔧 NEW
 - [[Getting-Started-Guide]]
 - [[Configuration]]
-- [[CORS]]
 - [[Database-Setup]]
 
 ## Walkthroughs
@@ -32,7 +31,6 @@
 - [[Actions-Overview]]
 - [[Action-Permission-Schema-Sync-Technical-KT]]
 - [[User-Actions]]
-- [[Password-Reset-Actions]]
 - [[Admin-Actions]]
 - [[Data-Actions]]
 - [[Cloud-Actions]]

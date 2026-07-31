@@ -573,13 +573,10 @@ JSON:API pagination in response `links`:
 
 ## CORS
 
-CORS is disabled by default. Configure a complete policy with `cors.config`:
+CORS is enabled by default. Configure allowed origins via:
 
 ```bash
-curl -X PUT 'http://localhost:6336/_config/backend/cors.config' \
+curl -X POST 'http://localhost:6336/_config/backend/cors.allowed_origins' \
   -H 'Authorization: Bearer $TOKEN' \
-  -H 'Content-Type: application/json' \
-  -d '{"version":"1","allowed_origins":["https://example.com"],"allowed_methods":["GET","POST"],"allowed_headers":["Authorization","Content-Type"],"exposed_headers":[],"allow_credentials":true,"max_age":600}'
+  -d '"https://example.com"'
 ```
-
-The policy is loaded during router initialization. Restart or re-init every serving cluster member after changing it. See [[CORS]] for the full reference.

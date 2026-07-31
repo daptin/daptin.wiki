@@ -156,15 +156,6 @@ they are not valid customer mail.
 The built-in `reset-password` action uses `otp.generate` followed by
 `mail.send` with `send_immediately: true`.
 
-The built-in request and verification actions are starter/reference workflows
-and explicitly use `from: no-reply@localhost`. A configured
-`mail.default_server_hostname` can choose the fallback mail server, but it does
-not rewrite that sender. Production deployments should define an
-application-owned action pair with a reviewed sender, mail host, templates,
-permissions, and recovery policy. Do not accept sender or mail-server values
-from a guest request. See [[Password-Reset-Actions]] for complete examples and
-the production verification checklist.
-
 The legacy/internal `password.reset.begin` performer stores mail through
 `TaskSaveMail` in the local Daptin mailbox path. These are different flows, so
 check which action your application is invoking before debugging delivery.

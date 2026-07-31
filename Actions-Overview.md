@@ -141,11 +141,6 @@ Daptin includes 40+ built-in actions. Here are the most commonly used ones group
 | `otp_generate` | user_account | Enable 2FA | Yes |
 | `otp_login_verify` | user_account | Verify 2FA code | No |
 
-The two password-reset entries are starter/reference definitions built from
-ordinary action outcomes. They are intended to be copied into
-application-owned production actions rather than configured as a universal
-mail/password policy. See [[Password-Reset-Actions]].
-
 **Example: Sign In**
 ```bash
 curl -X POST http://localhost:6336/action/user_account/signin \
@@ -530,7 +525,7 @@ If both forms include the same group, the action-level `AccessGroups` permission
 
 ### Cache Refresh
 
-Schema startup sync invalidates the action, action-permission, object-permission, and object-group caches for updated schema-managed actions. Manual permission changes made through the API may still require a restart or explicit cache invalidation depending on the path used.
+Schema startup sync invalidates the action, action-permission, object-permission, and object-group caches for updated schema-managed actions. Manual permission changes made through the generic API do not require a restart, but a previously cached authorization decision can remain for up to the 10-second cache TTL.
 
 ### View Action Permissions
 
