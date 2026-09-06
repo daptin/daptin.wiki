@@ -72,9 +72,35 @@ curl "http://localhost:6336/integration/airtable.com/operations/airtableUpdateRe
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Older clients can still call generated action routes such as
-`POST /action/integration/{operation_id}`, but the provider-scoped endpoint is
-clearer because it keeps the provider name in the URL.
+Installed operations are also available as generated actions at
+`POST /action/integration/{provider_name}/{operation_id}`. The provider-scoped endpoint is
+usually clearer because it keeps the provider name in the URL.
+
+Both endpoints execute the same generated Daptin action. A call is admitted
+only when the active user can execute the `integration` entity and the
+`{provider_name}/{operation_id}` action, and can read the selected credential or
+OAuth token. REST and GraphQL do not have separate integration permissions.
+
+## Which User Supplies the Credential?
+
+For the wider product choice between personal connections, paid users, teams,
+and a shared backend account, see [[Authorization-Scenarios]].
+
+Daptin uses one rule for every integration operation: the credential or OAuth
+token must belong to the **active user at the point where the operation runs**.
+
+| How the operation runs | Active user |
+|------------------------|-------------|
+| Provider-scoped REST API | Authenticated request user |
+| Generated integration action | Authenticated request user |
+| Provider-scoped GraphQL mutation | Authenticated request user |
+| Custom action before `SWITCH_USER` | Authenticated request user |
+| Custom action after `SWITCH_USER` | User selected by the trusted action outcome |
+
+There is no credential mode and a fixed `credential_id` does not bypass this
+rule. For a personal connection, pass a credential owned by the caller. For a
+backend workflow, switch to a dedicated service account and then invoke the
+integration with a credential owned by that service account.
 
 ---
 
@@ -293,6 +319,33 @@ The integration record stores the provider-level auth wiring only. It must not s
 | `oauth2` | `oauth_connect_id` | `oauth_token_id` | `oauth_token` |
 | `custom_credentials` | Credential usage metadata (`scheme`, `token_field`, `name`, `in`, etc.) | `credential_id` | `credential.content` |
 
+The OpenAPI security declaration on each operation decides whether this
+resolver is used. `authentication_type` does not make every operation
+authenticated by itself.
+
+### OpenAPI Security Requirements
+
+Daptin follows the OpenAPI security structure directly:
+
+- An operation without its own `security` inherits the document-level value.
+- Operation `security: []` disables inherited provider authentication.
+- Entries in the `security` array are alternatives (OR).
+- Scheme names within one entry are all required (AND).
+- An empty entry (`{}`) permits execution without provider authentication.
+- With no operation-level or document-level security, the provider operation is anonymous.
+
+For an anonymous provider operation, Daptin does not load a credential or send
+provider authentication. This does not bypass Daptin: the request still enters
+the installed action and remains subject to Daptin identity, execute
+permissions, and metering.
+
+Daptin can satisfy OAuth2 requirements with the `oauth2` resolver and HTTP or
+API-key requirements with `custom_credentials`. A compound requirement is
+accepted only when every scheme can be supplied by the configured resolver. A
+custom credential can hold multiple API-key values; unless `value_field` is
+configured, each API-key scheme reads the credential field named by that
+scheme's OpenAPI `name`.
+
 ### OAuth2
 
 OAuth integrations configure the provider/app connection with `oauth_connect_id`. The executing user supplies their own `oauth_token_id` when the integration action runs.
@@ -308,13 +361,23 @@ OAuth integrations configure the provider/app connection with `oauth_connect_id`
 
 **Prerequisites**: Configure the OAuth provider via `oauth_connect`, then have each user complete the existing OAuth flow to create their own `oauth_token`. See [OAuth Authentication](OAuth-Authentication.md).
 
-Integrations must not store `oauth_token_id` directly in `authentication_specification`; token selection happens per execution so Daptin can validate token ownership against the current user.
+Integrations must not store `oauth_token_id` directly in
+`authentication_specification`; token selection happens per execution so Daptin
+can validate token ownership against the active user.
 
-At execution time Daptin verifies that the supplied token belongs to the authenticated request user and was created from the same `oauth_connect_id` configured on the integration.
+At execution time Daptin verifies that the supplied token belongs to the active
+user and was created from the same `oauth_connect_id` configured on the
+integration. The active user is normally the authenticated request user; a
+trusted action can change it for later outcomes with `SWITCH_USER`.
 
 ### Custom Credentials
 
-Custom credential integrations describe how to use a `credential.content` field. The executing user supplies `credential_id` when the integration action runs. The credential must be owned by the user, usable through group permission, or usable by an administrator.
+Custom credential integrations describe how to use a `credential.content`
+field. For an operation that uses provider authentication, the executing user
+supplies `credential_id` when the integration action runs. The credential must
+be owned by the active user and its owner permission must include read access.
+Group membership or action-engine administrator privileges do not make another
+user's credential usable by an integration.
 
 **Bearer token**:
 
@@ -464,7 +527,7 @@ curl -X POST "http://localhost:6336/action/integration/install_integration" \
 **What happens**:
 1. Parses the OpenAPI specification
 2. Creates an action for each operation (identified by `operationId`)
-3. Adds the auth selector input for the integration type (`oauth_token_id` or `credential_id`)
+3. Adds a required, optional, or absent auth selector according to each operation's effective OpenAPI `security`
 4. Maps path/query/body parameters to action input fields
 5. Registers the integration name as a performer
 6. Refreshes provider-scoped operation mappings in memory without requiring a server restart
@@ -542,6 +605,10 @@ Auth selectors are reported separately from provider operation inputs:
 | `oauth2` | `oauth_token_id` | `oauth_token_id` |
 | `custom_credentials` | `credential_id` | `credential_id` |
 
+For an anonymous-only operation, discovery returns an empty `auth` object and
+the scoped request schema omits the selector. For optional authentication, the
+execution field is present with `required: false`.
+
 ---
 
 ## Execute Integration Operations
@@ -549,9 +616,15 @@ Auth selectors are reported separately from provider operation inputs:
 After installation, each OpenAPI operation can be executed in two ways:
 
 - Provider-scoped route: `POST /integration/{provider_name}/{operation_id}`
-- Generated action route: `POST /action/integration/{operation_id}`
+- Generated action route: `POST /action/integration/{provider_name}/{operation_id}`
 
-The provider-scoped route is preferred for new clients because the OpenAPI `operationId` stays inside the provider namespace. This avoids artificial provider prefixes in operation names and makes logs/audits read as `provider=asana.com operation=getWorkspaces`.
+The provider-scoped route is preferred for clients that want the provider's raw
+response contract. Both routes enter the same generated action before any
+credential is loaded or provider request is sent.
+
+When GraphQL is enabled, the provider mutation exposes the same input fields
+and required fields as that installed action. The REST and GraphQL adapters do
+not construct a separate operation input contract.
 
 ### Provider-scoped Route
 
@@ -567,8 +640,9 @@ Request body shape:
 }
 ```
 
-Use either `oauth_token_id` or `credential_id` depending on the integration auth
-type. Do not put these auth selector fields inside `input`.
+Use `oauth_token_id` or `credential_id` only when operation discovery exposes
+that field. It is required or optional according to the operation's effective
+OpenAPI security declaration. Do not put auth selector fields inside `input`.
 
 ```bash
 # Call the getPetById operation from petstore integration
@@ -608,19 +682,21 @@ curl -X POST "http://localhost:6336/integration/example.com/listUsers" \
   }'
 ```
 
-Daptin rejects the call if `oauth_token_id` belongs to another user or was issued for a different `oauth_connect` than the integration expects. Daptin rejects custom credential calls if `credential_id` is not readable by the current user, or if the decrypted credential content does not contain the fields named by `authentication_specification`.
+Daptin rejects the call if `oauth_token_id` belongs to another user or was issued
+for a different `oauth_connect` than the integration expects. Daptin rejects a
+custom credential call unless `credential_id` is owned by the authenticated
+request user and grants owner read access. Credential contents are decrypted
+only after that check succeeds.
 
 ### Generated Action Route
 
-The generated action route is retained for existing clients.
-
-**Action names**: Use the `operationId` from the OpenAPI spec
+**Action names**: `{provider_name}/{operationId}`
 **OnType**: `integration`
 **InstanceOptional**: true (no instance ID required)
 
 ```bash
 # Call the getPetById operation from petstore integration
-curl -X POST "http://localhost:6336/action/integration/getPetById" \
+curl -X POST "http://localhost:6336/action/integration/petstore/getPetById" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -633,7 +709,7 @@ curl -X POST "http://localhost:6336/action/integration/getPetById" \
 For OAuth2 integrations, pass the current user's token reference at execution time:
 
 ```bash
-curl -X POST "http://localhost:6336/action/integration/listRepos" \
+curl -X POST "http://localhost:6336/action/integration/github.com/listRepos" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -649,7 +725,7 @@ Daptin rejects the call if `oauth_token_id` belongs to another user or was issue
 For custom credential integrations, pass the credential reference at execution time:
 
 ```bash
-curl -X POST "http://localhost:6336/action/integration/listUsers" \
+curl -X POST "http://localhost:6336/action/integration/example.com/listUsers" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -659,7 +735,65 @@ curl -X POST "http://localhost:6336/action/integration/listUsers" \
   }'
 ```
 
-Daptin rejects the call if `credential_id` is not readable by the current user, or if the decrypted credential content does not contain the fields named by `authentication_specification`.
+Daptin rejects the call unless `credential_id` is owned by the authenticated
+request user and grants owner read access.
+
+To restrict an operation, update the matching `action` record and its
+`action`-to-`usergroup` relationships using the normal Daptin resource APIs.
+Grant `GroupExecute` to the groups that may call it and remove broader execute
+bits from the action record. The same decision then governs generated-action
+REST, provider-scoped REST, and provider GraphQL execution.
+
+### Run an Integration as a Service Account
+
+Use this pattern for scheduled jobs, payment processors, shared backend
+connections, and other workflows that should not use the caller's personal
+credential.
+
+1. Create a dedicated Daptin user for the external service.
+2. Create the `credential` or complete the OAuth connection while that service
+   user is active. Daptin assigns ownership from the active user. If credential
+   creation is administrator-only, use an administrator-only provisioning
+   action that switches to the service user before creating the row, or grant
+   temporary create access for provisioning.
+3. Put the service user's reference ID and credential reference ID only in the
+   backend-controlled action definition.
+4. Gate execution of the wrapper action with the normal action permissions.
+5. Execute `SWITCH_USER` before the integration outcome.
+
+```yaml
+Actions:
+  - Name: sync_orders_with_provider
+    Label: Sync orders with provider
+    OnType: order
+    InstanceOptional: true
+    InFields: []
+    OutFields:
+      - Type: __as_user
+        Method: SWITCH_USER
+        SkipInResponse: true
+        Attributes:
+          user_reference_id: "SERVICE_USER_REFERENCE_ID"
+
+      - Type: provider.example
+        Method: syncOrders
+        Attributes:
+          credential_id: "SERVICE_CREDENTIAL_REFERENCE_ID"
+```
+
+Outcomes execute in order. `SWITCH_USER` replaces the active identity, so
+`syncOrders` authorizes the credential as the service user. The original caller
+cannot use that credential through the provider-scoped or generated integration
+API, and caller input cannot replace `sessionUser`.
+
+For an OAuth integration, use the same pattern with a service-user-owned
+`oauth_token_id`. Daptin also verifies that the token belongs to the
+`oauth_connect_id` configured on the integration.
+
+Do not expose `SERVICE_USER_REFERENCE_ID`, `SERVICE_CREDENTIAL_REFERENCE_ID`, or
+`oauth_token_id` as wrapper-action input fields. They should remain fixed values
+in the trusted action definition. Only expose the provider operation fields that
+callers are intended to control.
 
 **Response**:
 ```json
@@ -835,10 +969,13 @@ paths:
 ## Security Notes
 
 - Integration `authentication_specification` stores auth metadata only
+- OpenAPI operation security determines whether provider authentication is required, optional, or disabled
 - OAuth2 integrations store the provider `oauth_connect_id`; users pass their own `oauth_token_id` during execution
 - Custom credential integrations describe how to use a credential; users pass their own `credential_id` during execution
 - Daptin validates OAuth token ownership and provider match before using an `oauth_token`
-- Daptin validates credential ownership/permission before decrypting `credential.content`
+- Daptin requires a custom integration credential to be owned by the active user and to grant owner read permission before decrypting `credential.content`
+- Group sharing and temporary action-engine administrator privileges do not authorize another user's integration credential
+- A trusted action can deliberately change the active identity with `SWITCH_USER`; all later integration outcomes use that identity
 - Generated auth headers/query parameters are protected from user-supplied action attributes. For example, an action input named `Authorization` cannot override the OAuth or credential auth header Daptin resolved for the outbound request.
 - Provider-scoped execution ignores runtime auth selector fields inside `input`; `oauth_token_id` and `credential_id` must be top-level request fields
 - GraphQL variables, WebSocket messages, and gRPC request messages exclude runtime fields such as `credential_id`, `oauth_token_id`, `sessionUser`, and request metadata
@@ -875,10 +1012,12 @@ The operation ID doesn't exist in the specification. Check:
 
 ### Authentication Errors
 
-1. For OAuth2: Verify execution attributes include `oauth_token_id`, the token belongs to the current user, and its `oauth_connect_id` matches the integration
-2. For custom credentials: Verify execution attributes include `credential_id`, the credential is usable by the current user, and `credential.content` contains the fields named by `authentication_specification`
-3. For header/query auth: Verify the OpenAPI security scheme matches `authentication_type`; Daptin intentionally ignores action attributes that try to overwrite protected auth fields
-4. For provider-scoped execution: Verify `oauth_token_id` or `credential_id` is top-level in the JSON body, not inside `input`
+1. Verify the operation's effective OpenAPI `security` requires the configured integration authentication type
+2. For OAuth2: When required, verify execution attributes include `oauth_token_id`, the token belongs to the active user, and its `oauth_connect_id` matches the integration
+3. For custom credentials: When required, verify execution attributes include `credential_id`, the credential is owned by the active user, owner read permission is enabled, and `credential.content` contains the fields required by the security schemes and `authentication_specification`
+4. In a service-account action: Verify `SWITCH_USER` comes before the integration outcome and the credential is owned by the selected service user
+5. For header/query auth: Verify the OpenAPI security scheme matches `authentication_type`; Daptin intentionally ignores action attributes that try to overwrite protected auth fields
+6. For provider-scoped execution: Verify `oauth_token_id` or `credential_id` is top-level in the JSON body, not inside `input`
 
 ### GraphQL Transport Errors
 

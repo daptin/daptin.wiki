@@ -850,6 +850,32 @@ Sync all mail server configurations.
 
 ## Integration Actions
 
+### Active user and `SWITCH_USER`
+
+Every integration credential or OAuth token is checked against the active user
+when the integration outcome runs. Direct and generated integration calls use
+the authenticated caller. A trusted backend action can change the active user
+for its remaining outcomes:
+
+```yaml
+OutFields:
+  - Type: __as_user
+    Method: SWITCH_USER
+    SkipInResponse: true
+    Attributes:
+      user_reference_id: "SERVICE_USER_REFERENCE_ID"
+
+  - Type: provider.example
+    Method: operationId
+    Attributes:
+      credential_id: "SERVICE_USER_CREDENTIAL_REFERENCE_ID"
+```
+
+The credential must be owned by the selected service user and grant owner read
+permission. Keep the user and credential references fixed in the backend action
+definition. A caller cannot supply `sessionUser`, and a fixed credential ID
+without `SWITCH_USER` is still authorized as the caller.
+
 ### install_integration
 
 Install an API integration.
@@ -873,6 +899,13 @@ Installation also refreshes the in-memory integration operation mappings for the
 ### Provider-scoped integration operation
 
 Execute an installed OpenAPI operation under its provider namespace.
+
+Installation creates the canonical `integration` action
+`{provider_name}/{operation_id}`. Provider-scoped REST and the generated
+provider GraphQL mutation both invoke that action through the normal action
+handler. The active user must have execute permission on the `integration`
+entity and the generated action before Daptin loads a credential or contacts
+the provider.
 
 | Property | Value |
 |----------|-------|
@@ -902,8 +935,10 @@ Execution body shape:
 }
 ```
 
-For OAuth2 integrations, pass `oauth_token_id`. For custom credential
-integrations, pass `credential_id`. Other operation parameters go under `input`.
+For OAuth2 integrations, pass `oauth_token_id` when discovery exposes it. For
+custom credential integrations, pass `credential_id` when discovery exposes
+it. OpenAPI operation security determines whether that selector is required,
+optional, or absent. Other operation parameters go under `input`.
 Provider-scoped execution ignores runtime auth selector fields inside `input`;
 `oauth_token_id` and `credential_id` must be top-level request fields.
 
