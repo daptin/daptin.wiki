@@ -1,10 +1,8 @@
 # Integrations overview
 
-You can import any OpenAPI v2/v3 spec and later use defined methods to compose actions for integration with 3rd API services.
+Daptin imports OpenAPI v2/v3 descriptions and exposes their operations as
+action outcomes. See [[Integrations]] for the current integration workflow.
 
-
-Example
-
-Todo: Add exmaple Accepting payments with Stripe
-Todo: Add exmaple 2fa OTP
-
+For a complete checkout flow—including provider verification, service-account
+credentials, idempotency, and `api_member` creation—see
+[[Payments and Checkout|Payments-and-Checkout]].
