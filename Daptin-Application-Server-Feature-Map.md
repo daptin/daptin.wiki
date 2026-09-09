@@ -241,11 +241,18 @@ LLM capabilities:
 - Model names resolve through enabled, healthy, capability-compatible
   deployments with bounded priority/weighted retry and fallback routing.
 - Streaming chat and Responses use their OpenAI-compatible SSE contracts.
+- Responses file inputs accept inline data, HTTP(S) URLs, or permissioned
+  Daptin file reference IDs under the `files` capability.
+- Function tools, namespaces, and Responses web search share the `tools`
+  capability; provider output must conform to the canonical Responses shape.
 
 Metering capabilities:
 
 - `api_plan.limits` defines named metric/window limits for requests, tokens,
   bytes, cost, or application-specific measures.
+- `api_plan.archived_at` retires a plan from new sales while existing
+  memberships continue to use it; see [[API-Metering]] and
+  [[Payments-and-Checkout]].
 - `api_member` assigns users to active plans.
 - `api_usage` records held and terminal metering reservations and final measures.
 - `api_quota` stores durable reserved and consumed totals.
