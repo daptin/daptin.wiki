@@ -997,6 +997,40 @@ Add a data exchange for Google Sheets sync.
 | sheet_id | alias | Yes |
 | app_key | alias | Yes |
 
+### process_data_exchange_executions
+
+Process one due durable data-exchange execution. The standard persisted task invokes
+this action automatically; administrators may also invoke it manually.
+
+| Property | Value |
+|----------|-------|
+| Entity | `data_exchange_execution` |
+| Instance Required | No |
+| Permission | Administrator only |
+
+### retry_data_exchange_execution
+
+Return one terminal execution to the scheduled processor with a fresh bounded
+attempt budget. This action never calls the target directly.
+
+| Property | Value |
+|----------|-------|
+| Entity | `data_exchange_execution` |
+| Instance Required | Yes |
+| Permission | Administrator only |
+
+Pass the execution reference as the normal instance-action attribute:
+
+```bash
+curl -X POST http://localhost:6336/action/data_exchange_execution/retry_data_exchange_execution \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"attributes":{"data_exchange_execution_id":"EXECUTION_REFERENCE_ID"}}'
+```
+
+See [[Data-Exchange|Data Exchange]] for transaction, retry, and cluster
+behavior.
+
 ## Transactional `ForEach` CRUD
 
 An outcome can repeat one trusted `POST`, `PATCH`, or `DELETE` operation over a
@@ -1060,7 +1094,7 @@ These are the internal action executors:
 | `__upload_csv_file_to_entity` | Upload CSV to entity |
 | `oauth.profile.exchange` | Exchange OAuth profile |
 | `site.file.get` | Get site file |
-| `__enable_graphql` | Enable GraphQL API |
+| `__enable_graphql` | Internal performer without a public action definition; use `/_config/backend/graphql.enable` |
 
 ## Action Request Format
 

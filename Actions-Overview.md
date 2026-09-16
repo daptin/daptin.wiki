@@ -169,8 +169,10 @@ See [[Authentication|Authentication]] for OAuth setup.
 | `become_an_administrator` | world | First user claims admin role |
 | `download_system_schema` | world | Export full schema as JSON |
 | `upload_csv_to_system_schema` | world | Create/update tables from CSV |
-| `restart` | world | Restart Daptin server |
-| `enable_graphql` | world | Enable GraphQL endpoint |
+
+Runtime configuration uses the administrator-only `/_config` API. Process
+restarts are owned by the process supervisor; neither operation is exposed as
+a world action.
 
 **Example: Export Schema**
 ```bash
@@ -235,6 +237,7 @@ See [[Email-Actions|Email-Actions]] for setup.
 | Action | Entity | Description |
 |--------|--------|-------------|
 | `add_exchange` | world | Create data sync job |
+| `process_data_exchange_executions` | data_exchange_execution | Process one due durable retry (administrator only) |
 
 See [[Data-Exchange|Data-Exchange]] for details.
 

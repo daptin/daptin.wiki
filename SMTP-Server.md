@@ -498,6 +498,11 @@ When configured this way, incoming SMTP messages are written as
 Mailbox metadata such as subject, sender, recipient, spam score, flags, UID,
 and mailbox relation remains in the SQL tables.
 
+Incoming SMTP storage creates the `mail` row through Daptin's resource
+lifecycle. A matching `after` exchange is stored in the same transaction before
+SMTP acknowledges the message and is executed later by the standard processor.
+See [[Data-Exchange|Data Exchange]].
+
 For outbound queue storage, configure `outbox.mail` the same way:
 
 ```yaml
