@@ -227,15 +227,16 @@ Process restarts are managed externally through Kubernetes, Docker, systemd, or 
 
 - Enabling/disabling GraphQL (`graphql.enable`)
 - Any route-level changes
-- New schema files (schema_*.yaml/json/toml)
+- New schema files (`schema_*.json`, `schema_*.yaml`, or `schema_*.yml`)
 - Port changes
 - Database connection changes
+- Database pool environment variables (see [[Database-Setup#connection-pool]])
+- `limit.max_connections` (maximum concurrent HTTP requests across this server process)
 - HTTP header and idle timeout changes (`http.read_header_timeout_seconds`, `http.idle_timeout_seconds`)
 
 ### Takes Effect Immediately
 
 - `jwt.token.life.hours` - New tokens use new value
-- `limit.max_connections` - Connection limit
 - `gzip.enable` - Compression
 - Custom config values you create
 
@@ -365,7 +366,7 @@ DAPTIN_SCHEMA_FOLDER=/path/to/schemas ./daptin
    # Returns: created record with id, reference_id, timestamps
    ```
 
-**Schema file naming:** Must match pattern `schema_*.yaml`, `schema_*.json`, or `schema_*.toml`
+**Schema file naming:** Must match pattern `schema_*.json`, `schema_*.yaml`, or `schema_*.yml`
 
 ### DAPTIN_GOMAXPROCS
 

@@ -554,7 +554,7 @@ Generic file storage.
 | Validation | Base64 encoded |
 | Storage | Base64 in database or cloud storage |
 
-Supports file type restrictions:
+File column types may include an extension suffix:
 
 ```yaml
 Columns:
@@ -564,7 +564,8 @@ Columns:
 
 ### image
 
-Image file storage.
+Binary storage for image assets. Filenames must have an image extension and a
+matching declared `image/*` MIME type. File bytes are not inspected.
 
 | Property | Value |
 |----------|-------|
@@ -580,7 +581,8 @@ Columns:
 
 ### video
 
-Video file storage.
+Binary storage for video assets. Filenames must have a video extension and a
+matching declared `video/*` MIME type. File bytes are not inspected.
 
 | Property | Value |
 |----------|-------|
@@ -600,17 +602,21 @@ Gzip compressed data.
 
 ## File Type Patterns
 
-File columns support extension filtering:
+File column suffixes restrict filenames on resource writes and direct asset
+uploads. Restricted columns require a declared MIME type, checked against the
+extension when the server knows its MIME mapping; data URL MIME types must
+agree. The file bytes are not inspected.
+The following are column type examples:
 
 | Pattern | Description |
 |---------|-------------|
-| `file.*` | Any file type |
-| `file.pdf` | PDF only |
-| `file.csv` | CSV only |
-| `file.json\|yaml\|toml` | JSON, YAML, or TOML |
-| `file.xls\|xlsx` | Excel files |
-| `image` | Image files |
-| `video` | Video files |
+| `file.*` | File column with a wildcard suffix |
+| `file.pdf` | File column with a `pdf` suffix |
+| `file.csv` | File column with a `csv` suffix |
+| `file.json\|yaml\|toml` | File column with several suffixes |
+| `file.xls\|xlsx` | File column with spreadsheet suffixes |
+| `image` | Accepts known image extensions with matching image MIME types |
+| `video` | Accepts known video extensions with matching video MIME types |
 
 ## Column Properties
 

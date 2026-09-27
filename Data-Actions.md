@@ -103,20 +103,14 @@ curl -X POST http://localhost:6336/action/world/export_csv_data \
 
 Import data from files into a table.
 
-> **Known broken/contradictory in v0.13.14:** the documented instance route was
-> observed returning `no reference id`, while the world-scoped route returned
-> HTTP 200 with the same table in both successful and failed lists and imported
-> zero rows when a required standard `version` value was absent. The response
-> envelope does not currently provide reliable transaction or partial-success
-> semantics. Do not use `import_data` for production restore/migration. Verify
-> row counts and required standard columns through the normal resource API and
-> keep the source file until independently reconciled.
+The action handler checks execute permission on the selected `world` record,
+the `world` resource, and the `import_data` action, using its normal
+administrator rules. Importing a file with an invalid row fails the action and
+rolls back all files in that request, including any requested truncation.
 
 **Action**: `import_data`
 **OnType**: `world`
-**Declared shape**: instance action requiring the table's `world` reference ID.
-The route below reflects the definition, but is affected by the limitation
-above.
+**Instance action**: requires the table's `world` reference ID.
 
 ```bash
 # First get the table's reference_id from the world table
@@ -125,11 +119,12 @@ TABLE_REF=$(curl -s "http://localhost:6336/api/world?page%5Bsize%5D=100" \
   jq -r '.data[] | select(.attributes.table_name == "todo") | .id')
 
 # Then import data
-curl -X POST "http://localhost:6336/action/world/$TABLE_REF/import_data" \
+curl -X POST "http://localhost:6336/action/world/import_data" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "attributes": {
+      "world_id": "'"$TABLE_REF"'",
       "dump_file": [{
         "name": "todos.csv",
         "file": "data:text/csv;base64,dGl0bGUsY29tcGxldGVkClRhc2sgMSxmYWxzZQpUYXNrIDIsdHJ1ZQ=="
@@ -146,7 +141,7 @@ curl -X POST "http://localhost:6336/action/world/$TABLE_REF/import_data" \
 |-----------|------|-------------|
 | `dump_file` | array | Files to import (base64-encoded with name) |
 | `truncate_before_insert` | bool | Clear table before import (default: false) |
-| `batch_size` | int | Records per insert batch (default: 100) |
+| `batch_size` | int | Rows passed to the importer at a time (default: 100) |
 
 **File format**: Each file in `dump_file` array:
 ```json
@@ -163,21 +158,15 @@ default, maximum, and HTTP 413 behavior.
 **Supported file formats**:
 - CSV (`.csv`)
 - JSON (`.json`)
-- YAML (`.yaml`, `.yml`)
-- TOML (`.toml`)
-- HCL (`.hcl`)
 - Excel (`.xlsx`)
-- PDF (`.pdf`) - text extraction
-- HTML (`.html`) - table extraction
-- Word (`.docx`) - table extraction
 
-**Intended response (not a reliable v0.13.14 completion signal)**:
+**Example response**:
 ```json
 [
   {
     "ResponseType": "client.notify",
     "Attributes": {
-      "message": "Import completed in 123ms. 50 rows imported successfully across 1 tables.",
+      "message": "Import completed in 123ms. 50 rows imported successfully across 1 table.",
       "rows_imported": 50,
       "successful_tables": 1,
       "failed_tables": 0
@@ -185,6 +174,10 @@ default, maximum, and HTTP 413 behavior.
   }
 ]
 ```
+
+JSON exported by `export_data` can also be imported as a single table-keyed
+object, such as `{"todo":[{"title":"Task 1"}]}`. The table name must match
+the selected `world` record.
 
 ### JSON Import Format
 
@@ -214,11 +207,12 @@ Import files from cloud storage into a table.
 **InstanceOptional**: false (requires table's world reference_id)
 
 ```bash
-curl -X POST "http://localhost:6336/action/world/$TABLE_REF/import_files_from_store" \
+curl -X POST "http://localhost:6336/action/world/import_files_from_store" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "attributes": {
+      "world_id": "'"$TABLE_REF"'",
       "table_name": "todo"
     }
   }'
@@ -275,11 +269,12 @@ Upload file to cloud storage.
 **InstanceOptional**: false (requires cloud_store reference_id)
 
 ```bash
-curl -X POST "http://localhost:6336/action/cloud_store/$CLOUDSTORE_REF/upload_file" \
+curl -X POST "http://localhost:6336/action/cloud_store/upload_file" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "attributes": {
+      "cloud_store_id": "'"$CLOUDSTORE_REF"'",
       "file": [{
         "name": "document.pdf",
         "file": "data:application/pdf;base64,BASE64_CONTENT"
@@ -326,18 +321,20 @@ Data is streamed in chunks to avoid memory issues.
 For large imports, adjust batch_size:
 
 ```bash
-curl -X POST "http://localhost:6336/action/world/$TABLE_REF/import_data" \
+curl -X POST "http://localhost:6336/action/world/import_data" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "attributes": {
+      "world_id": "'"$TABLE_REF"'",
       "dump_file": [...],
       "batch_size": 1000
     }
   }'
 ```
 
-Records are inserted in batches for better performance.
+The parser passes up to `batch_size` rows at a time to the importer. Each row is
+inserted separately in the action's transaction.
 
 ---
 
@@ -346,11 +343,11 @@ Records are inserted in batches for better performance.
 ### Export Data for Backup
 
 ```bash
-# Export all tables as JSON
+# Export the selected table as JSON
 curl -X POST http://localhost:6336/action/world/export_data \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"attributes": {"format": "json"}}'
+  -d '{"attributes": {"table_name": "todo", "format": "json"}}'
 
 # Export specific table as CSV
 curl -X POST http://localhost:6336/action/world/export_data \
@@ -368,11 +365,12 @@ TABLE_REF=$(curl -s "http://localhost:6336/api/world?page%5Bsize%5D=100" \
   jq -r '.data[] | select(.attributes.table_name == "todo") | .id')
 
 # Import (truncate first for clean restore)
-curl -X POST "http://localhost:6336/action/world/$TABLE_REF/import_data" \
+curl -X POST "http://localhost:6336/action/world/import_data" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "attributes": {
+      "world_id": "'"$TABLE_REF"'",
       "dump_file": [{"name": "backup.json", "file": "..."}],
       "truncate_before_insert": true
     }

@@ -18,10 +18,10 @@ curl -X POST http://localhost:6336/action/{entity}/{action_name} \
   -d '{"attributes": {...}}'
 
 # Instance action (operates on a specific record)
-curl -X POST http://localhost:6336/action/{entity}/{record_id}/{action_name} \
+curl -X POST http://localhost:6336/action/{entity}/{action_name} \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"attributes": {...}}'
+  -d '{"attributes": {"<entity>_id": "RECORD_REFERENCE_ID", ...}}'
 ```
 
 ### Example: Download System Schema
@@ -137,7 +137,6 @@ Daptin includes 40+ built-in actions. Here are the most commonly used ones group
 | `signin` | user_account | Get JWT token | No |
 | `reset-password` | user_account | Request password reset email | No |
 | `reset-password-verify` | user_account | Complete password reset | No |
-| `generate_jwt_token` | user_account | Create API token for user | Yes |
 | `otp_generate` | user_account | Enable 2FA | Yes |
 | `otp_login_verify` | user_account | Verify 2FA code | No |
 
@@ -290,8 +289,8 @@ Response includes:
 
 **Instance Actions** (instance_optional=0):
 - Called on a specific record
-- Requires record ID in URL
-- Example: `POST /action/user_account/{user_id}/generate_jwt_token`
+- Require the record reference ID in `attributes.{entity}_id`
+- Example: `POST /action/oauth_token/get_token` with `attributes.oauth_token_id`
 
 ### Subject Row Authorization
 

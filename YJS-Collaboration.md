@@ -16,10 +16,10 @@ Restart Daptin after changing this startup setting.
 
 ## Resource-backed collaboration
 
-Declare a file column with its extension filter. `file.*` declares any
-extension; `file.md|txt` declares `.md` and `.txt`. Labels such as
-`file.document` and `file.markdown` are not semantic editor types: they mean
-the literal extensions `.document` and `.markdown`.
+Declare a `file.` column for a resource-backed room. Suffixes such as
+`file.md|txt` restrict uploaded files to those extensions and require declared
+MIME types. They do not select an editor; editor selection belongs to the YJS
+client. Daptin's internal YJS state entry is separate from uploaded files.
 
 ```yaml
 Tables:
