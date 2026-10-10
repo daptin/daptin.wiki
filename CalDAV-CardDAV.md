@@ -1,14 +1,14 @@
 # CalDAV and CardDAV
 
 Daptin exposes authenticated CalDAV and CardDAV services backed by normal
-Daptin resources. CalDAV access follows resource permissions; CardDAV remains
-scoped to the authenticated account.
+Daptin resources. Both protocols use Daptin resource permissions for shared
+collections and their objects.
 
 - CalDAV stores collections in `collection` and objects in `calendar`.
 - CardDAV stores collections in `address_book` and objects in `contact`.
-- A CalDAV URL identifies the calendar collection's owner, while the
-  authenticated account supplies the permissions for each request. Each event
-  belongs to the account that created it.
+- A DAV collection URL identifies its owner, while the authenticated account
+  supplies the permissions for each request. Each object belongs to the
+  account that created it.
 - The SQL database is durable authority. No `./storage/caldav` or
   `./storage/carddav` directories are required.
 - Writes use the normal resource lifecycle. If an administrator configures a
@@ -86,10 +86,10 @@ The discovery chain is:
 ```
 
 These are protocol URLs, not authorization input. Daptin derives the caller
-from the authenticated `SessionUser`. A CalDAV request to another account's
-calendar uses that calendar's canonical owner URL and succeeds only when the
-caller has the required resource grants. CardDAV still rejects another
-account's path.
+from the authenticated `SessionUser`. A request to another account's
+collection uses that collection's canonical owner URL and succeeds only when
+the caller has the required collection and object grants. A delegate's own
+home does not gain the owner's collection.
 
 ## Verify discovery
 
@@ -143,6 +143,12 @@ CALENDAR_HOME="http://localhost:6336/caldav/USER_REFERENCE_ID/calendars"
 curl -X MKCOL "$CALENDAR_HOME/personal/" \
   -u "user@example.com:password"
 
+# A CalDAV client may use MKCALENDAR to set properties at creation time.
+curl -X MKCALENDAR "$CALENDAR_HOME/planning/" \
+  -u "user@example.com:password" \
+  -H "Content-Type: application/xml" \
+  --data '<C:mkcalendar xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:"><D:set><D:prop><D:displayname>Planning</D:displayname><C:calendar-description>Team plans</C:calendar-description></D:prop></D:set></C:mkcalendar>'
+
 curl -X PUT "$CALENDAR_HOME/personal/event.ics" \
   -u "user@example.com:password" \
   -H "Content-Type: text/calendar" \
@@ -154,9 +160,15 @@ curl "$CALENDAR_HOME/personal/event.ics" \
 
 Calendar collections support `calendar-query` and `calendar-multiget` REPORT
 requests. A time-range query returns a recurring event when any occurrence
-overlaps the range, including one that began before it. The response retains
-the complete iCalendar object and its ETag. Calendar data is parsed and
-validated before it is stored.
+overlaps the range, including one that began before it. Time-range filters
+also match tasks and journals. Text filters default to `i;ascii-casemap`;
+`i;octet` performs a case-sensitive match. REPORT requests can select
+components and properties within `calendar-data`, including `novalue="yes"`.
+An empty `calendar-data` selection returns the complete object. The ETag
+describes the stored object in either case. Calendar data is parsed and
+validated before it is stored. Recurrence expansion and recurrence-set limiting
+selectors in `calendar-data` produce a `501` property status until those
+transformations are implemented.
 
 ## Address-book example
 
@@ -206,11 +218,25 @@ object in place.
 
 ## Collection metadata
 
-DAV `PROPPATCH` is unsupported: CalDAV returns HTTP 501, while CardDAV reports
-HTTP 405 for the property in a 207 response. Clients that need to change a
-calendar or address-book description use the normal JSON:API resource:
-`collection` for a calendar and `address_book` for an address book. After
-obtaining a calendar's public `reference_id` from `/api/collection`:
+CalDAV `PROPPATCH` updates `DAV:displayname` and
+`CALDAV:calendar-description` on a calendar collection. Both use the normal
+`collection` resource update and its table and row permissions. The display
+name is separate from the collection's URL name; removing it restores the URL
+name as the displayed value. A request containing a protected property changes
+nothing and reports its failure in the DAV 207 response. For example:
+
+```bash
+curl -X PROPPATCH "$CALENDAR_HOME/personal/" \
+  -u "user@example.com:password" \
+  -H "Content-Type: application/xml" \
+  --data '<D:propertyupdate xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><D:displayname>Personal</D:displayname><C:calendar-description>My calendar</C:calendar-description></D:prop></D:set></D:propertyupdate>'
+```
+
+CardDAV `PROPPATCH` likewise updates `DAV:displayname` and
+`CARDDAV:addressbook-description` through `address_book`. Its display name is
+separate from the URL name, and removal restores the URL name as the display
+fallback. The JSON:API route remains available for both resources. After obtaining a
+calendar's public `reference_id` from `/api/collection`:
 
 ```bash
 curl -X PATCH "http://localhost:6336/api/collection/COLLECTION_REFERENCE_ID" \
@@ -320,6 +346,74 @@ alone. Send `"permission":0` to remove those links; subsequent CalDAV and JSON:A
 requests then use the remaining row permissions. Other grants may still allow
 access.
 
+A CalDAV client may read `DAV:acl` and send `ACL` to a calendar collection.
+An `ACL` request replaces its editable shares in one transaction through the
+same collection and event relationships as `collection/share`. Account
+principals use `/caldav/{account_reference_id}/`; group principals use
+`/caldav/groups/{group_reference_id}/`. For example, the following grants
+calendar detail read access to one account:
+
+```bash
+curl -X ACL "$CALENDAR_URL" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/xml" \
+  --data '<D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>/caldav/ACCOUNT_REFERENCE_ID/</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>'
+```
+
+Use `DAV:read`, `CALDAV:read-free-busy`, `DAV:write-content`,
+`DAV:write-properties`, `DAV:bind`,
+`DAV:unbind`, and `DAV:write-acl` for the corresponding existing group rights.
+`DAV:read` sets both `GroupRead` and `GroupPeek`, so direct JSON:API row reads
+and DAV reads agree; free/busy alone sets only `GroupPeek`.
+Content and property writes use the same Daptin update grant, so an ACL request
+must include both privileges together. Write grants require read; unbind also
+requires content and property writes. Deny and invert
+ACEs are unsupported. Owner, administrator, and grants that cannot be
+represented by these DAV privileges are protected; `ACL` preserves them.
+An account ACE also requires permission to run `collection/share_user`.
+Table grants remain an additional access check. This scoped collection
+operation does not claim general RFC 3744 ACL conformance.
+Referable account and group principals expose their display names, principal
+URLs, and permitted group membership. Calendar and address-book clients can
+use `acl-principal-prop-set`, `principal-match`, `principal-property-search`,
+`principal-search-property-set`, and `expand-property` reports for principal
+discovery. Search results follow Daptin's account and group reference grants.
+
+## Share a CardDAV address book
+
+CardDAV uses the same group-link authority for `address_book` and `contact`.
+Configure table access for both resources. The named
+`/action/address_book/share` and `/action/address_book/share_user` actions
+accept an `address_book_reference_id`, a group or account reference ID, and
+the existing group `permission` bits. They update the book and all current
+contacts in one transaction. A CardDAV `PUT` copies the book's current group
+grants to a new contact while leaving the signed-in creator as its owner.
+Setting `permission` to zero revokes those links.
+
+For example, after creating a `usergroup` and adding the delegate through the
+normal account relationship, grant that group read access:
+
+```bash
+curl -X POST "http://localhost:6336/action/address_book/share" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"attributes":{"address_book_reference_id":"BOOK_REFERENCE_ID","usergroup_id":"GROUP_REFERENCE_ID","permission":49152}}'
+```
+
+The `permission` value above combines the existing `GroupRead` and `GroupPeek`
+bits, matching `DAV:read`. The caller must
+be allowed to run the action and manage that address book; table grants for
+`address_book` and `contact` still apply to the delegate.
+
+CardDAV clients can use grant-only `ACL` on the owner's address-book URL.
+Account principals use `/carddav/{account_reference_id}/`, and group
+principals use `/carddav/groups/{group_reference_id}/`. The supported
+privileges are `DAV:read`, `DAV:write-content`, `DAV:write-properties`,
+`DAV:bind`, `DAV:unbind`, and `DAV:write-acl`. As with calendars, content and
+property writes share one Daptin update grant and must be requested together.
+Other table or row permissions can still deny a request or allow access after
+a share is revoked. To revoke a delegate's direct JSON:API access to contacts
+they created, configure the `contact` row default without owner read rights.
+
 For revocation to cover direct JSON:API access to delegate-created events,
 configure the `calendar` row default without `UserRead` or other owner rights.
 For example, `DefaultPermission: 16384` uses the existing `GroupPeek` bit and
@@ -372,27 +466,243 @@ individual account uses `collection/share_user` as described above. Group
 sharing uses `collection/share` and persisted membership relationships. See
 [[Permissions]] and [[Relationships]] for the general resource workflow.
 
-The `name` field is the collection's URL segment. Do not change it to rename
-the displayed calendar: existing object paths contain that segment. DAV
-display-name mutation and collection renaming are unsupported.
+The `name` field is the collection's URL segment. Change `DAV:displayname` to
+rename the displayed calendar or address book; the URL segment and object
+paths stay the same. Renaming the URL segment through DAV is unsupported.
+
+## Send invitations through a mail account
+
+A calendar can use a Daptin `mail_account` for iCalendar email. Create the
+mail account and its `mail_server` as usual, configure a signing certificate
+for its domain, then set the calendar collection's optional
+`scheduling_mail_account_id` relationship. The mail account remains a
+standalone mail resource and may be connected to more than one calendar.
+Its owner need not be the calendar owner. Editing the relationship uses the
+normal collection and mail account relationship permissions.
+
+```bash
+curl -X PATCH \
+  "http://localhost:6336/api/collection/COLLECTION_REFERENCE_ID/relationships/scheduling_mail_account_id" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/vnd.api+json" \
+  --data '{"data":{"type":"mail_account","id":"MAIL_ACCOUNT_REFERENCE_ID"}}'
+```
+
+On CalDAV event `PUT`, Daptin compares the event with its previous version.
+When `ORGANIZER` is the connected mail account's address, it queues an iMIP
+`REQUEST` for attendees. Removing an attendee or deleting an event queues
+`CANCEL`. When the connected address is an attendee of an event organized
+elsewhere, changing that attendee's `PARTSTAT` to `ACCEPTED`, `DECLINED`, or
+`TENTATIVE` queues `REPLY` to the organizer. Each message retains the event
+UID, sequence, and recurrence ID. A full cancellation carries
+`STATUS:CANCELLED` and the next sequence number. `SCHEDULE-AGENT=CLIENT` or
+`SCHEDULE-AGENT=NONE` on an attendee suppresses server-generated mail for
+that attendee, so a client that sends its own invitations does not also get
+a Daptin-generated copy. Unconnected calendars continue ordinary CalDAV
+operations without sending mail.
+
+Connected scheduling events return a `Schedule-Tag` header on `GET` and `PUT`
+and a `schedule-tag` property in DAV object queries. A client may send
+`If-Schedule-Tag-Match` on `PUT` or `DELETE`. A matching tag preserves other
+attendees' response states when the client's ETag is stale; a stale schedule
+tag fails with HTTP 412. An attendee may change their own response and local
+event presentation, but cannot change organizer-controlled meeting fields.
+Deleting an attendee copy sends a declined reply unless the request includes
+`Schedule-Reply: F`. The normal Daptin table, collection, and event grants
+still govern the write.
+
+`cal_mail` records each inbound or outbound calendar scheduling message and
+links it to the ordinary received `mail` or queued `outbox` record. The event
+write, outbound `cal_mail` record, Sent copy, and `outbox` row commit
+together. An identical event write does not queue another invitation. Mail
+delivery happens later through Daptin's existing outbox worker. An outbound
+`cal_mail` state of `submitted` means mail was queued. The outbox row is
+the delivery authority. A calendar user can call
+`POST /action/collection/scheduling_status` with `collection_id` and
+`message_id` reference IDs to read `sent`, `retry_count`, `next_retry_at`,
+and `last_error` without access to the sender's mailbox. A failed mail setup
+causes the CalDAV write to fail before it commits. The worker retries failures
+before SMTP DATA acceptance. An uncertain result during DATA stops automatic
+retries; inspect the recipient before manually sending again. Successful DATA
+acceptance is not undone by a failed SMTP QUIT. The worker delivers to the
+recipient domain's MX host, or to that domain's address host when it has no MX
+record. If the receiving server offers STARTTLS, its certificate must be
+trusted by the Daptin server; a self-signed certificate needs an installed
+trust root. Outbound delivery uses SMTP port 25.
+
+Incoming iCalendar mail is stored in the ordinary `mail` resource. To process
+new mail automatically, an administrator creates a durable data exchange with
+source `mail` creation, target action `mail.process_itip`, and `as_user_id`
+linked to an administrator account:
+
+```json
+{
+  "name": "process calendar mail",
+  "source_type": "self",
+  "source_attributes": "{\"name\":\"mail\"}",
+  "target_type": "action",
+  "target_attributes": "{\"type\":\"mail\",\"action\":\"process_itip\",\"attributes\":{}}",
+  "attributes": "{\"name\":\"mail\",\"hook\":\"after\",\"methods\":[\"post\"]}",
+  "options": "{}"
+}
+```
+
+Create these as attributes of `POST /api/data_exchange`, set the
+`as_user_id` relationship through JSON:API, then reload the server's exchange
+configuration. The normal exchange execution worker processes queued mail;
+its `exchange_run` rows report retries and failures. The same administrator
+action can process one stored message explicitly:
+
+```bash
+curl -X POST "http://localhost:6336/action/mail/process_itip" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"attributes":{"mail_id":"MAIL_REFERENCE_ID"}}'
+```
+
+The processor uses the existing bounded MIME parser. A `REPLY` must match a
+connected account, a previously queued invitation, its UID, recurrence ID,
+sequence, and attendee address before it changes the event's `PARTSTAT`.
+Reprocessing the same iTIP content, even in another mail row, has no further
+effect. Stale replies do not change the event. Incoming `REQUEST` and
+`CANCEL` messages create, update, or cancel the attendee's event when the
+receiving mail account is connected to one calendar, or when the administrator
+supplies that calendar's `collection_id`. Daptin writes the event as the
+calendar owner through the normal resource path. When an account is connected
+to several calendars and no calendar is selected, the message remains
+`pending` in the recipient's scheduling inbox. A mail account shared by
+different principals still needs an explicit `collection_id` to identify the
+recipient. Ordinary non-calendar mail remains ordinary mail.
+
+For a calendar owner with a connected mail account, a CalDAV `PROPFIND` on
+`/caldav/OWNER_REFERENCE_ID/` returns `calendar-user-address-set`,
+`schedule-inbox-URL`, and `schedule-outbox-URL`. The address is the connected
+mail account's `username`, expressed as a `mailto:` URI. The mailbox may be
+owned by another Daptin account; that does not change the calendar principal.
+One mail account may serve multiple calendars of the same principal. A shared
+sender serving different principals can still send invitations and route
+replies by the matching outbound invitation. Its address cannot identify the
+principal for a new incoming REQUEST or CANCEL; that mail remains in the
+mailbox until an administrator calls `mail.process_itip` with the `mail_id`
+and an explicit `collection_id`, or configures that field in a mailbox-specific
+data exchange action. The action verifies that the selected collection is
+linked to the receiving mail account. The selected owner can then read the
+message in their scheduling inbox. Scheduling discovery remains unavailable
+for an address shared across principals because it does not identify one
+principal. Unconnected principals receive a missing-property response.
+
+When a principal owns exactly one calendar and it has one connected mail
+account, DAV `OPTIONS` advertises `calendar-auto-schedule`. This tells CalDAV
+clients that Daptin sends invitations from event and task writes, so the client need
+not send a second email. Configure the incoming `mail.process_itip` exchange
+above to apply received requests, replies, and cancellations automatically.
+With multiple calendars, an incoming request has no unique destination, so
+the principal-wide automatic scheduling capability is absent; each connected
+calendar can still queue mail through its own account. In Thunderbird, assign
+the corresponding email identity to each subscribed calendar so an attendee
+reply identifies that attendee.
+
+The inbox URL is `/caldav/OWNER_REFERENCE_ID/schedule-inbox/`. After
+`process_itip` succeeds, the owner can list incoming iTIP messages with
+`PROPFIND` or `REPORT` and read each `.ics` message with `GET`. The inbox
+contains the iCalendar part, not the raw mailbox message. Only the principal
+owner can access it. An applied REQUEST appears as an event or task in the
+selected calendar with the attendee awaiting a response. The attendee changes
+its PARTSTAT through CalDAV PUT to queue a REPLY. Incoming replies update the
+organizer's PARTSTAT and SCHEDULE-STATUS; later REQUEST and CANCEL mail updates
+the same object or affected recurring occurrence. A pending message
+without a selected calendar can be processed again with `collection_id`;
+the owner may also handle it manually. DELETE its inbox `.ics` URL after
+handling it; the stored message remains for deduplication.
+
+The outbox URL is `/caldav/OWNER_REFERENCE_ID/schedule-outbox/`. It accepts
+`POST` of a `METHOD:REQUEST` `VFREEBUSY` message when its organizer matches
+the connected address. For a local recipient, the response contains busy
+intervals from calendars for which the requester has peek or read access;
+unavailable or denied recipients receive no calendar data. Invitations and
+replies are queued by CalDAV `VEVENT` or `VTODO` `PUT` and `DELETE`, not outbox
+`POST`. Deleting a connected calendar through CalDAV removes its events and
+queues their cancellations or attendee replies before the calendar disappears.
+The operation fails without deleting anything if the caller cannot read and
+delete every event in that calendar. Deleting an unconnected calendar sends no
+scheduling mail. A client can use `SCHEDULE-FORCE-SEND` on an attendee or
+organizer to request a fresh invitation or reply; Daptin removes that one-shot
+parameter from the stored object and outgoing message. Queued mail sets
+`SCHEDULE-STATUS=1.0` on the stored object. The
+`collection.scheduling_status` action reports the outbox's sent and retry
+state for a message. The five-minute `cal_mail.reconcile_delivery` task follows
+completed outbox attempts: SMTP acceptance changes the stored status to `1.1`,
+and an exhausted delivery failure changes it to `5.1`. Retries remain pending. The
+content ETag changes when this status changes; the Schedule-Tag does not.
+
+The `calendar-auto-schedule` advertisement covers event and task writes and
+incoming mail processing in the connected setup described above. Daptin also
+exposes Schedule-Tag and a free/busy scheduling outbox. RFC 6638 uses outbox
+`POST` for free/busy requests; scheduling messages follow calendar object
+changes. Scheduling inbox and outbox PROPFIND responses expose the supported
+privileges and the current user's rights; sending rights follow the existing
+calendar create and edit grants. Daptin's access decisions remain its table
+and row grants. Calendar collection ACL uses those grants, but there are no
+separate administrator controls for each scheduling privilege and no claim of
+full RFC 3744 ACL conformance.
 
 ## Supported behavior
 
 - standards-based current-user-principal and home-set discovery;
 - separate CalDAV calendars and CardDAV address books;
-- `OPTIONS`, `PROPFIND`, `REPORT`, `MKCOL`, `GET`, `HEAD`, `PUT`, and `DELETE`;
+- `OPTIONS`, `PROPFIND`, `REPORT`, `MKCOL`, `GET`, `HEAD`, `PUT`, and `DELETE`,
+  plus CalDAV `MKCALENDAR`;
+- CalDAV `MKCALENDAR` with optional display name and description, created
+  atomically; unsupported creation properties are rejected;
+- calendar and address-book `PROPPATCH` for display name and description;
+- calendar object `COPY` and `MOVE`, with `Destination` and `Overwrite`
+  conditions, UID conflict checks, and Daptin resource permissions;
+- calendar collection `COPY` with `Depth: 0` or `infinity`, and collection
+  `MOVE` within the same principal; replacing a connected destination queues
+  cancellations for its former events;
+- `DAV:sync-token` discovery and `DAV:sync-collection` REPORT on calendar and
+  address-book collections, including changed and removed objects;
 - calendar-query/calendar-multiget and addressbook-query/addressbook-multiget;
 - calendar free-busy-query REPORT with a bounded time range;
 - stable content ETags and conditional object PUT/DELETE protection;
-- per-row Daptin permissions for CalDAV, including direct access at an owner's
-  URL when collection and event grants permit it;
-- durable SQL-backed storage through Daptin resources.
+- per-row Daptin permissions for CalDAV and CardDAV, including direct access
+  at an owner's URL when collection and object grants permit it;
+- grant-only `ACL` on calendar and address-book collections through existing
+  sharing relationships;
+- durable SQL-backed storage through Daptin resources;
+- optional iCalendar email delivery through a collection's mail account;
+- conditional automatic scheduling discovery for a principal with one connected calendar.
 
-`COPY`, `MOVE`, and collection property mutation are not currently implemented
-and return an explicit unsupported response. Scheduling and CalDAV/CardDAV sync
-tokens are not implemented. Collection grants do not propagate to events
-created or moved through JSON:API. The endpoint does not implement the RFC 3744 ACL method or claim
-full WebDAV ACL conformance.
+Collection `COPY` creates a new calendar in the active account's home. A
+depth-zero copy includes only its display name and description; an infinite
+copy includes its objects. The copy has its own resource identities and is
+unconnected to mail until an administrator links a mail account. A collection
+`MOVE` preserves the collection, object identities, sharing, and mail
+connection while changing their URLs; it does not send new invitations.
+Overwriting an existing destination replaces its membership rather than
+merging it. Moving an individual object between calendars carries its resource
+identity and uses the destination calendar's group grants. That move does not
+send new invitations because it does not change the meeting itself.
+
+DAV sync tokens are scoped to the authenticated account and collection.
+An empty token returns currently readable objects; subsequent reports return
+objects changed by DAV operations and a `404` entry for objects removed by DAV.
+CalDAV and scheduling changes are recorded in the same transaction as the
+event, so a CalDAV object created and deleted between reports still yields a
+`404`. CardDAV contact PUT and DELETE use the same transaction-backed history,
+including a contact created and deleted between reports. DAV sync tracks
+protocol operations; direct JSON:API resource edits do not create DAV protocol
+history. Responses are limited to
+1,000 changes by default; a `507` entry for the collection and the returned
+token indicate that the client should request the next page. Checkpoints
+expire after 30 days, at which point the client must start with an empty
+token. Changing a collection grant or the account's group membership also
+invalidates an older token; the client must then start with an empty token.
+Calendar and address-book sync have no fixed 10,000-object or
+10,000-change cutoff. Each report reads a bounded batch of objects or DAV
+changes. Collection grants do not propagate to events
+created or moved through JSON:API. Collection `ACL` is scoped as
+described above and does not claim full WebDAV ACL conformance.
 
 ## Troubleshooting
 
