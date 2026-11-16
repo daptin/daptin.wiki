@@ -297,6 +297,20 @@ hard-limit measures in `api_quota`. Completion atomically releases reservations,
 increments consumed totals, stores final measures, and marks the usage row
 `completed`. Cancellation and expiry release reservations. Cancellation can
 record the request and any reported measures; expiry records no consumption.
+When an action fails after admission was committed for external work, its
+reservation is cancelled in a separate short transaction after failed resource
+work is rolled back. Failed actions report zero successful-work measures and
+retain the original admission owner. Integration HTTP 4xx/5xx responses follow
+this failure path and store the provider status. Successful integration responses
+use the status supplied by the action performer, including 201 and 202, for
+usage and cost-expression facts. A later performer supplying a status replaces
+that fact; a performer without a status leaves it unchanged. See
+[[Integrations#provider-availability-errors]].
+
+The built-in `requests` measure remains one per completed action and zero for
+these failed actions. For business quantities in an HTTP-success response, use
+a custom metric and `cost_expr`; HTTP 200 alone does not interpret business
+fields as a failed generation.
 
 Hard-limit admission failure returns `402 Payment Required`. Deployment RPM,
 TPM, and concurrency protection are separate gateway controls and may return
@@ -350,3 +364,12 @@ marker so it does not recursively meter itself.
 | Cost is zero | `llm_deployment.pricing` keys and fixed-point values |
 | Reservations remain held | Runtime recovery task and database errors |
 | Billing action does not run | `post_metering_action` name and action logs |
+
+## Membership Eligibility
+
+Metering accounts for usage and enforces configured plan limits. Missing
+membership does not by itself reject an action. To require a current persisted
+membership before protected work, opt into the native
+[[Actions-Overview#require-a-current-api-membership|membership preflight]] or the
+[[Integrations#require-a-current-membership|OpenAPI operation extension]].
+Eligibility and quota accounting remain separate decisions.
