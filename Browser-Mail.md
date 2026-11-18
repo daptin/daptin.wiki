@@ -43,8 +43,10 @@ projections. Paginate rather than retrieving MIME to compute counts.
 
 `POST /action/mail_box/status` is callable by authenticated users and accepts `mail_account_id`, optional
 `mail_box_id`, `page_size` and `page_number`. It returns `mail_box.status`
-with folder counts and UID state. Resource read permission and containing
-account access are enforced using persisted active-user memberships.
+with folder counts and UID state. Inaccessible folders are omitted. Message,
+unread and recent counts include only messages readable by the active user,
+using persisted memberships and current grants. The UID fields describe
+the folder's allocation state; they are not message counts.
 
 For a typed subject search, send the `contains_literal` operator and the literal
 term, for example `50%`, with no wildcard wrapper. The standard `contains`
@@ -66,6 +68,13 @@ The authenticated `mail_account` actions `draft_save`, `draft_status` and
 the mail account and hold its read/update permissions. Action executor
 privileges do not grant ownership. Account provisioners must grant the owner
 appropriate write rights; a read-only account remains read-only.
+
+Direct authenticated `POST /action/mail_account/draft_save` has a separate
+[48 MiB JSON request budget](Configuration.md) by default. Base64 bytes and
+JSON escaping count toward that budget. The composer still limits attachments
+to 16 MiB each and the decoded message and generated MIME to 20 MiB and
+25 MiB respectively. A request over the request budget, or a decoded or
+generated message over its limit, returns 413 without changing the saved draft.
 
 ```json
 {
@@ -96,8 +105,10 @@ rejected. Sender identity comes from the canonical account, not the request.
 
 `draft_save` returns `mail.draft` with the canonical reference, compose/write
 keys, SHA-256 revision and UID. One account transaction owns mailbox creation,
-UID allocation and the normal resource lifecycle. Updates preserve identity
-and UID. Repeating the same write key and identical content returns its
+UID allocation and the normal resource lifecycle. Updates preserve the
+canonical reference. A change to the stored MIME retires the old mailbox UID
+and allocates a new one; UIDVALIDITY does not change. Repeating the same write
+key and identical content returns its
 already-persisted result; stale revisions or a reused key with changed content
 conflict. Native APPEND and Sent insertion use the same append routine.
 
@@ -116,7 +127,7 @@ delivery envelope. Draft persistence is not a send or delivery acknowledgment.
 An unclaimed native draft can be adopted by `draft_save` using its canonical
 `draft_ref`, current MIME revision, and a new compose/write key. The server
 checks that it is still a writable draft and has no other compose identity.
-Updates retain the current mailbox, UID, internal date and native flags; they
+Updates retain the current mailbox, internal date and native flags; they
 do not silently move the message to the default Draft folder. Resource version
 checks protect changes made while MIME is being prepared.
 
