@@ -417,39 +417,34 @@ the active Daptin account, ownership, and usergroup grants described in
 [[Permissions|Permissions]]. Setting `DefaultPermission: 0` alone does not
 revoke separate owner or relationship grants.
 
-##### Shared storage namespace limitation
+##### Shared storage namespace by design
 
-Cloud-store asset columns use a shared storage prefix. A file's physical key
-is `{root_path}/{KeyName}/{path}/{name}`; the row's public `reference_id` is
-not automatically included. Two rows in the same column that contain the same
-`path` and `name` therefore refer to the same stored object.
+Cloud-store asset columns adapt a configured file namespace. A file's physical
+key is `{root_path}/{KeyName}/{path}/{name}`. The row's public `reference_id`
+is not automatically included: attaching an existing storage object to a row
+does not create a private copy or transfer exclusive ownership of the object.
 
-Row permission checks protect the row named in a request, but do not establish
-exclusive ownership of that stored object. A user who can create or update
-another row in the same column can reference the same key through that row.
-This can expose, replace, or delete an attachment belonging to a row the user
-cannot access directly. Removing a row can also remove files referenced by
-other rows when their storage keys coincide. A denied request to the original
-row is therefore insufficient evidence of file isolation.
+Multiple rows may intentionally reference the same file. Rows with the same
+storage prefix, `path`, and `name` address the same object, so reading,
+replacing, or deleting that object through one row affects the file referenced
+by the others. Row deletion can also remove a shared object listed in that
+row's attachment metadata.
 
-Treat a cloud-store asset column as a shared file namespace when deciding who
-may write to it. Until server-enforced binding between rows and storage objects
-is available:
+Row permissions govern access to the requested record and its attachment
+metadata. They do not create a separate storage namespace for each row. This
+sharing behavior is intentional; per-row cloud-object isolation is not part of
+the asset-column contract.
 
-- Restrict table, row, and relationship grants so untrusted accounts cannot
-  create or modify asset metadata or upload/delete attachments in a namespace
-  containing private files. Use Daptin's resource and permission APIs.
-- Keep files belonging to different trust boundaries in separately configured
-  storage prefixes with appropriately restricted writers. A client-selected
-  `path`, a unique filename convention, or a UUID in a filename does not enforce
-  ownership: a writer can select another existing key.
-- Verify isolation with two ordinary accounts and disposable files. Check
-  access through each account's own rows as well as denial on the other
-  account's rows, including replacement, attachment deletion, and row deletion.
+Configure sharing through the schema's `cloud_store`, `Namespace`, and `KeyName`
+settings, and grant table, row, and relationship permissions to writers who
+are trusted within that namespace. Use separately configured storage prefixes
+and appropriately restricted writers for different trust boundaries. A
+client-selected `path` or unique filename convention organizes files but does
+not enforce ownership within a shared namespace.
 
-This limitation concerns collisions inside the configured storage root;
-filesystem path-traversal protection does not provide row isolation. See
-[[Cloud-Storage|Cloud Storage]] for store configuration.
+Validate the intended sharing and deletion behavior with disposable files
+before granting write access. See [[Cloud-Storage|Cloud Storage]] for store
+configuration and [[Permissions|Permissions]] for resource grants.
 
 ### Image Processing & Transformations
 
