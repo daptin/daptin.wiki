@@ -411,57 +411,45 @@ Daptin signs against that address. Do not rewrite a signed URL's host.
 
 #### Authorization & Permissions
 
-The asset endpoint checks permissions before serving files:
+Asset downloads require table `CanPeek` and row `CanRead`. Direct uploads
+and attachment deletion require table and row `CanUpdate`. These decisions use
+the active Daptin account, ownership, and usergroup grants described in
+[[Permissions|Permissions]]. Setting `DefaultPermission: 0` alone does not
+revoke separate owner or relationship grants.
 
-**Permission Model:**
-- Based on table's `default_permission` setting
-- Respects owner/usergroup/others permission levels
-- Requires `Authorization` header for restricted content
+##### Shared storage namespace limitation
 
-**Permission Scenarios:**
+Cloud-store asset columns use a shared storage prefix. A file's physical key
+is `{root_path}/{KeyName}/{path}/{name}`; the row's public `reference_id` is
+not automatically included. Two rows in the same column that contain the same
+`path` and `name` therefore refer to the same stored object.
 
-| Table Permission | User Type | API Access | Asset Access |
-|-----------------|-----------|------------|--------------|
-| Public (default_permission > 0) | Anyone | ✅ Allowed | ✅ Allowed |
-| Private (default_permission = 0) | Unauthenticated | ❌ 403 | ❌ 500 |
-| Private (default_permission = 0) | Owner | ✅ Allowed | ✅ Allowed |
-| Private (default_permission = 0) | Non-owner | ❌ 403 | ⚠️ See Note |
+Row permission checks protect the row named in a request, but do not establish
+exclusive ownership of that stored object. A user who can create or update
+another row in the same column can reference the same key through that row.
+This can expose, replace, or delete an attachment belonging to a row the user
+cannot access directly. Removing a row can also remove files referenced by
+other rows when their storage keys coincide. A denied request to the original
+row is therefore insufficient evidence of file isolation.
 
-**⚠️ Security Note (2026-01-26):** Asset endpoint permission checking has been verified to work for unauthenticated users and table owners. Non-owner access behavior should be tested in your specific deployment. For sensitive files, verify permissions work as expected before production use.
+Treat a cloud-store asset column as a shared file namespace when deciding who
+may write to it. Until server-enforced binding between rows and storage objects
+is available:
 
-**Best Practices:**
-1. Always use `Authorization` header for non-public assets
-2. Set `default_permission=0` for tables with sensitive files
-3. Test permission behavior with your security model
-4. Consider using API endpoints (inline storage) for highly sensitive files
+- Restrict table, row, and relationship grants so untrusted accounts cannot
+  create or modify asset metadata or upload/delete attachments in a namespace
+  containing private files. Use Daptin's resource and permission APIs.
+- Keep files belonging to different trust boundaries in separately configured
+  storage prefixes with appropriately restricted writers. A client-selected
+  `path`, a unique filename convention, or a UUID in a filename does not enforce
+  ownership: a writer can select another existing key.
+- Verify isolation with two ordinary accounts and disposable files. Check
+  access through each account's own rows as well as denial on the other
+  account's rows, including replacement, attachment deletion, and row deletion.
 
-**Example: Restricted Asset Column**
-```yaml
-Tables:
-  - TableName: private_document
-    DefaultPermission: 0  # No public access
-    Columns:
-      - Name: confidential_file
-        DataType: text
-        ColumnType: file
-        IsForeignKey: true
-        ForeignKeyData:
-          DataSource: cloud_store
-          Namespace: private-storage
-          KeyName: documents
-```
-
-Access attempt without authorization:
-```bash
-# Without auth token
-curl http://localhost:6336/asset/private_document/{id}/confidential_file
-# Response: 500 Internal Server Error
-
-# With valid owner token
-curl -H "Authorization: Bearer $TOKEN" \
-  http://localhost:6336/asset/private_document/{id}/confidential_file
-# Response: 200 OK - File served
-```
+This limitation concerns collisions inside the configured storage root;
+filesystem path-traversal protection does not provide row isolation. See
+[[Cloud-Storage|Cloud Storage]] for store configuration.
 
 ### Image Processing & Transformations
 
