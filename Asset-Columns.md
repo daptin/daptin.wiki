@@ -34,6 +34,30 @@ upload does not inspect the stored object to confirm its format.
 Inline binary values have no file metadata and keep their existing behavior;
 these checks apply to file-object arrays and direct uploads.
 
+## Safe Asset Responses
+
+`GET /asset/{table}/{reference_id}/{column}` uses bounded content inspection to
+choose a response type. PNG, JPEG, GIF, WebP, AIFF, MPEG audio, MIDI, Ogg,
+WAV, AVI, MP4, and WebM can render inline. Other files, including SVG, HTML,
+XML, JavaScript, and PDF, download as `application/octet-stream`. An uploaded
+filename or declared MIME type cannot enable inline rendering. This policy
+also applies to files uploaded before an upgrade and to cached responses.
+
+Asset responses include `X-Content-Type-Options: nosniff` and
+`Content-Security-Policy: sandbox; default-src 'none'`. Byte-detected audio and
+video use `sandbox allow-same-origin; default-src 'none'; media-src 'self'` so
+native players can load authenticated streams; scripts remain disabled.
+Markdown previews remain escaped HTML under the strict sandbox. Image
+processing continues to return server-encoded raster images.
+
+SVG filenames and MIME declarations are rejected in `image` columns with
+HTTP 400. Use a general `file` column when an SVG must be stored and downloaded.
+
+Asset GET requests retain normal Daptin authentication through the bearer
+header, `token` query parameter, or session cookie, in that order. Table and
+row permissions still govern access. Query-token links cannot enable active
+content rendering; the response policy applies independently of authentication.
+
 ## Defining Asset Columns
 
 ```yaml
@@ -411,40 +435,57 @@ Daptin signs against that address. Do not rewrite a signed URL's host.
 
 #### Authorization & Permissions
 
-Asset downloads require table `CanPeek` and row `CanRead`. Direct uploads
-and attachment deletion require table and row `CanUpdate`. These decisions use
-the active Daptin account, ownership, and usergroup grants described in
-[[Permissions|Permissions]]. Setting `DefaultPermission: 0` alone does not
-revoke separate owner or relationship grants.
+The asset endpoint checks permissions before serving files:
 
-##### Shared storage namespace by design
+**Permission Model:**
+- Based on table's `default_permission` setting
+- Respects owner/usergroup/others permission levels
+- Requires `Authorization` header for restricted content
 
-Cloud-store asset columns adapt a configured file namespace. A file's physical
-key is `{root_path}/{KeyName}/{path}/{name}`. The row's public `reference_id`
-is not automatically included: attaching an existing storage object to a row
-does not create a private copy or transfer exclusive ownership of the object.
+**Permission Scenarios:**
 
-Multiple rows may intentionally reference the same file. Rows with the same
-storage prefix, `path`, and `name` address the same object, so reading,
-replacing, or deleting that object through one row affects the file referenced
-by the others. Row deletion can also remove a shared object listed in that
-row's attachment metadata.
+| Table Permission | User Type | API Access | Asset Access |
+|-----------------|-----------|------------|--------------|
+| Public (default_permission > 0) | Anyone | ✅ Allowed | ✅ Allowed |
+| Private (default_permission = 0) | Unauthenticated | ❌ 403 | ❌ 500 |
+| Private (default_permission = 0) | Owner | ✅ Allowed | ✅ Allowed |
+| Private (default_permission = 0) | Non-owner | ❌ 403 | ⚠️ See Note |
 
-Row permissions govern access to the requested record and its attachment
-metadata. They do not create a separate storage namespace for each row. This
-sharing behavior is intentional; per-row cloud-object isolation is not part of
-the asset-column contract.
+**⚠️ Security Note (2026-01-26):** Asset endpoint permission checking has been verified to work for unauthenticated users and table owners. Non-owner access behavior should be tested in your specific deployment. For sensitive files, verify permissions work as expected before production use.
 
-Configure sharing through the schema's `cloud_store`, `Namespace`, and `KeyName`
-settings, and grant table, row, and relationship permissions to writers who
-are trusted within that namespace. Use separately configured storage prefixes
-and appropriately restricted writers for different trust boundaries. A
-client-selected `path` or unique filename convention organizes files but does
-not enforce ownership within a shared namespace.
+**Best Practices:**
+1. Always use `Authorization` header for non-public assets
+2. Set `default_permission=0` for tables with sensitive files
+3. Test permission behavior with your security model
+4. Consider using API endpoints (inline storage) for highly sensitive files
 
-Validate the intended sharing and deletion behavior with disposable files
-before granting write access. See [[Cloud-Storage|Cloud Storage]] for store
-configuration and [[Permissions|Permissions]] for resource grants.
+**Example: Restricted Asset Column**
+```yaml
+Tables:
+  - TableName: private_document
+    DefaultPermission: 0  # No public access
+    Columns:
+      - Name: confidential_file
+        DataType: text
+        ColumnType: file
+        IsForeignKey: true
+        ForeignKeyData:
+          DataSource: cloud_store
+          Namespace: private-storage
+          KeyName: documents
+```
+
+Access attempt without authorization:
+```bash
+# Without auth token
+curl http://localhost:6336/asset/private_document/{id}/confidential_file
+# Response: 500 Internal Server Error
+
+# With valid owner token
+curl -H "Authorization: Bearer $TOKEN" \
+  http://localhost:6336/asset/private_document/{id}/confidential_file
+# Response: 200 OK - File served
+```
 
 ### Image Processing & Transformations
 
